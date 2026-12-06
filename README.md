@@ -32,7 +32,7 @@ and labelled "sample".
 - `site/js/core.js` – saved data, router, dialogs, the Demo button, Outlook drafts
 - `site/js/data.js` – defaults, known places for mileage, sample data
 - `site/js/graph.js` – the browser side of the Microsoft 365 connection (falls back to sample data)
-- `site/js/form.js` – the application form's fields (edit here to match the current form)
+- `site/js/form.js` – the application form: the council's 20 Microsoft Forms questions, plus the permission-form upload and the in-person/virtual question (edit here to change it)
 - `site/js/retinue.js`, `teneral.js`, `swarm.js`, `comb.js`, `extras.js` (Pollen, Nectar, Apiary)
 - `functions/api/[[route]].js` – the backend routes; `functions/lib/graph.js` – Microsoft Graph calls
 - `docs/INTEGRATIONS.md` – what IT needs to do to connect Microsoft 365 and lock the site to the coordinator

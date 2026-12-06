@@ -45,6 +45,7 @@ Teneral holds students' and parents' contact information, so the app must not be
 | `MS_MILEAGE_DRIVE_ID` | drive ID of the SharePoint library holding *2026 AG Mileage Log* |
 | `MS_MILEAGE_ITEM_ID` | item ID of the workbook |
 | `APIS_ADMINS` | coordinator email(s) |
+| `APPLY_OPENS`, `APPLY_CLOSES` | the application window, as `YYYY-MM-DD` (for example `2027-08-01` and `2027-08-20`). Outside it, the public form says applications are closed. |
 
 To find the drive and item IDs, open Graph Explorer and call
 `GET /sites/{hostname}:/sites/{site-path}:/drive/root:/{path to workbook}` – the response has `id` (item) and

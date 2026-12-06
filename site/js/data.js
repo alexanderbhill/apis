@@ -3,7 +3,7 @@
 'use strict';
 const DEFAULTS = {
   settings: {
-    myName: 'Alexander Hill', myEmail: '', agName: 'Derek Brown', agCalendar: 'Derek Brown',
+    myName: 'Alexander Hill', myEmail: 'abhill@agutah.gov', permissionFormUrl: '', agName: 'Derek Brown', agCalendar: 'Derek Brown',
     homeLabel: 'House', homePlace: 'House (Cottonwood Heights)',
     mileageWorkbook: '2026 AG Mileage Log', mileageSheetPattern: '{Month}', mileageColumns: 'Date, Start, Destination, Purpose, Miles',
     combTo: '', combCc: '', sacName: "Utah Attorney General's Student Advisory Council", sacShort: 'AGSAC',
@@ -94,28 +94,27 @@ function sampleCalendar() {
   ].map(([n, s, subj, loc]) => ev(d(t, n), s, addHour(s), subj, loc));
   // my calendar: Student Advisory Council meetings
   const mine = [
-    ev(nextSacMeeting(t), '16:00', '17:30', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: legacy project check-ins; guest speaker from the Consumer Protection Division; holiday service project sign-ups.', ['AGSAC']),
-    ev(addDays(nextSacMeeting(t), 35), '16:00', '17:30', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: mock legislative hearing prep.', ['AGSAC']),
+    ev(nextSacMeeting(t), '16:00', '17:00', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: legacy project check-ins; guest speaker from the Consumer Protection Division; holiday service project sign-ups.', ['AGSAC']),
+    ev(addDays(nextSacMeeting(t), 28), '16:00', '17:00', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: mock legislative hearing prep.', ['AGSAC']),
   ];
   return { ag: [...ag, ...past], mine };
 }
 function addHour(s) { const [h, m] = s.split(':').map(Number); return `${pad(Math.min(h + 1, 23))}:${pad(m)}`; }
-function nextSacMeeting(t) { // the second Thursday of this month, or next month if passed
+function nextSacMeeting(t) { // the second Wednesday of this month, or next month if passed
   const base = parseYmd(t);
   for (let k = 0; k < 2; k++) {
     const d = new Date(base.getFullYear(), base.getMonth() + k, 1);
-    while (d.getDay() !== 4) d.setDate(d.getDate() + 1);
+    while (d.getDay() !== 3) d.setDate(d.getDate() + 1);
     d.setDate(d.getDate() + 7);
     if (ymd(d) >= t) return ymd(d);
   }
   return addDays(t, 14);
 }
-
 const SAMPLE_STUDENTS = [
-  ['Emma Larsen', 'Herriman High School', 11, 'Jordan'], ['Noah Castillo', 'West High School', 12, 'Salt Lake'], ['Ava Thompson', 'Lone Peak High School', 10, 'Alpine'],
-  ['Liam Nguyen', 'Skyline High School', 11, 'Granite'], ['Sofia Martinez', 'Box Elder High School', 12, 'Box Elder'], ['Mason Reid', 'Mountain Ridge High School', 11, 'Jordan'],
-  ['Isabella Kim', 'Logan High School', 10, 'Logan City'], ['Ethan Brooks', 'Desert Hills High School', 12, 'Washington County'], ['Mia Patel', 'Bingham High School', 11, 'Jordan'],
-  ['Lucas Fernandez', 'Viewmont High School', 12, 'Davis'], ['Charlotte Young', 'Park City High School', 10, 'Park City'], ['Benjamin Ali', 'Timpview High School', 11, 'Provo City'],
+  ['Emma Larsen', 'Herriman High School', 'Junior', 'Jordan'], ['Noah Castillo', 'West High School', 'Senior', 'Salt Lake'], ['Ava Thompson', 'Lone Peak High School', 'Junior', 'Alpine'],
+  ['Liam Nguyen', 'Skyline High School', 'Junior', 'Granite'], ['Sofia Martinez', 'Box Elder High School', 'Senior', 'Box Elder'], ['Mason Reid', 'Mountain Ridge High School', 'Junior', 'Jordan'],
+  ['Isabella Kim', 'Logan High School', 'Junior', 'Logan City'], ['Ethan Brooks', 'Desert Hills High School', 'Senior', 'Washington County'], ['Mia Patel', 'Bingham High School', 'Junior', 'Jordan'],
+  ['Lucas Fernandez', 'Viewmont High School', 'Senior', 'Davis'], ['Charlotte Young', 'Park City High School', 'Junior', 'Park City'], ['Benjamin Ali', 'Timpview High School', 'Junior', 'Provo City'],
 ];
 const emailOf = (name) => name.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.') + '@students.example.org';
 function sampleSac() {
@@ -123,17 +122,19 @@ function sampleSac() {
   const members = SAMPLE_STUDENTS.map(([name, school, grade, district], i) => ({
     id: 'm' + i, name, email: emailOf(name), school, grade, district, phone: `(801) 555-01${pad(i)}`,
     parentName: 'Parent of ' + name.split(' ')[0], parentEmail: 'parent.' + emailOf(name), joined: addDays(t, -100),
-    slip: i % 4 === 3 ? null : { name: 'permission-slip.pdf', date: addDays(t, -95) }, interests: ['Online safety', 'Law careers'].slice(0, 1 + (i % 2)), notes: '', sample: true,
+    slip: i % 4 === 3 ? null : { name: 'permission-form.pdf', date: addDays(t, -95) }, attend: i === 4 || i === 7 || i === 6 ? 'Virtually' : 'In person at the Capitol', leader: i % 3 === 0, role: '', notes: '', sample: true,
+    answers: { why: 'I want to learn how state government protects people and bring that back to my school. (sample answer)', leaderWhy: i % 3 === 0 ? 'I lead my school’s student government and would make sure every member, including those joining virtually, has a voice. (sample answer)' : '' },
     attendance: {},
   }));
   const meet = nextSacMeeting(t);
   const mail = (i, subj, body, n = -2, attach) => ({ id: 'mail-' + uid(), from: members[i].email, fromName: members[i].name, subject: subj, body, date: addDays(t, n), attachment: attach || null, sample: true });
   const inbox = [
     mail(1, 'Excused absence for the December meeting', `Hi Mr. Hill,\n\nI won't be able to make the meeting on ${fmtDate(meet, { month: 'long', day: 'numeric' })} because I have a regional debate tournament in Provo. Could I please be excused? I'll watch the recording and catch up on the legacy project check-in.\n\nThanks,\nNoah`, -1),
-    mail(4, 'Missing Thursday', `Hello! I have a dentist appointment that afternoon so I will miss the AGSAC meeting this Thursday. Sorry!\nSofia`, -3),
+    mail(4, 'Missing Thursday', `Hello! I have a dentist appointment that afternoon so I will miss the AGSAC meeting this Wednesday. Sorry!\nSofia`, -3),
     mail(7, 'Absence', `Dear Mr. Hill, our family will be traveling for my grandmother's funeral and I will miss the next council meeting. Thank you for understanding. - Ethan Brooks`, -2),
     mail(0, 'Legacy project proposal: Herriman Scam Shield', `Here is my legacy project proposal.\n\nTitle: Herriman Scam Shield\nProblem: Seniors in Herriman are getting text and phone scams, and my grandpa almost lost $2,000 last spring.\nPlan: Partner with the Herriman senior center and the AG's Consumer Protection Division to run three 45-minute workshops in February and March, with a one-page handout in English and Spanish.\nGoal: Reach 75 seniors, and survey them before and after to see if they can spot the five most common scams.\nTimeline: Feb: book the room and make the handout. Mar: run workshops. Apr: report results to the council.\nHelp I need: a speaker from Consumer Protection for at least one workshop.`, -4),
     mail(3, 'my legacy project', `Hi, my project idea is to make an Instagram account about online safety for teens. I will post tips.`, -2),
+    { id: 'mail-slip', from: 'parent.' + emailOf(SAMPLE_STUDENTS[3][0]), fromName: 'Parent of ' + SAMPLE_STUDENTS[3][0].split(' ')[0], subject: 'Signed permission form', body: 'Attached is the signed permission form for my son. Thank you!', date: addDays(t, -1), attachment: { name: 'AGSAC permission form - signed.pdf', text: '' }, sample: true },
     mail(8, 'Legacy Project - Mia Patel and Lucas Fernandez', `Attached is our joint legacy project proposal for the Student Advisory Council. Lucas Fernandez (lucas.fernandez@students.example.org) is my partner.`, -1, { name: 'Patel-Fernandez Legacy Proposal.docx', text: `Project: Know Your Rights Before You Drive.\nWe will build a 20-minute presentation for driver's ed classes at Bingham and Viewmont about what to do in a traffic stop, car crash reporting, and car-buying scams. We will ask the AG's office to review the content. We will present to at least four driver's ed classes by May and collect feedback forms. Materials: slides, a QR code to a one-page guide.` }),
   ];
   const graded = [
@@ -142,8 +143,8 @@ function sampleSac() {
     { id: 'g3', title: 'Food drive for crime victims shelter (2025)', grade: 'B', text: 'Collect canned food at my high school for a shelter that serves victims of domestic violence.', comments: 'Meaningful cause and a doable plan. Connect it more directly to the AG office’s work: could you add a short awareness piece about victim resources? Confirm with the shelter what they actually need most before you start collecting.' },
   ];
   const applications = [
-    { id: 'a1', submitted: addDays(t, -3), status: 'pending', sample: true, data: { firstName: 'Jacob', lastName: 'Sorensen', email: 'jacob.sorensen@students.example.org', phone: '(435) 555-0142', school: 'Cedar High School', grade: '11', district: 'Iron County', city: 'Cedar City', why: 'I want to be a prosecutor someday and want to help my school learn about online scams.', interests: ['Online safety', 'Law careers'], project: 'Scam awareness night for parents.', parentName: 'Karen Sorensen', parentEmail: 'karen.s@example.com', parentPhone: '(435) 555-0198', slip: { name: 'Sorensen permission.pdf' }, agree: true } },
-    { id: 'a2', submitted: addDays(t, -1), status: 'pending', sample: true, data: { firstName: 'Grace', lastName: 'Okafor', email: 'grace.okafor@students.example.org', phone: '(801) 555-0177', school: 'Hillcrest High School', grade: '10', district: 'Canyons', city: 'Midvale', why: 'Our community deals with a lot of fentanyl problems and I want to do something about it.', interests: ['Drug prevention', 'Mental health'], project: '', parentName: 'Chidi Okafor', parentEmail: 'chidi.o@example.com', parentPhone: '(801) 555-0111', slip: null, agree: true } },
+    { id: 'a1', submitted: addDays(t, -3), status: 'pending', sample: true, data: { firstName: 'Jacob', lastName: 'Sorensen', email: 'jacob.sorensen@students.example.org', phone: '(435) 555-0142', birthdate: '2009-03-14', street: '100 Sample St', city: 'Cedar City', zip: '84720', school: 'Cedar High School', schoolCity: 'Cedar City', grade: 'Junior', parentName: 'Karen Sorensen', parentEmail: 'karen.s@example.com', parentPhone: '(435) 555-0198', slip: { name: 'Sorensen permission.pdf' }, slipLater: false, agree: true, attend: 'Virtually', why: 'I want to be a prosecutor someday and want to help my school learn about online scams.', passion: 'Mock trial and debate.', helped: 'I tutor middle schoolers in math every week.', accomplishment: 'Taking my mock trial team to state.', heard: 'My government teacher', leader: 'Yes', leaderWhy: 'I would set up a group chat and agenda so virtual members can take part fully.' } },
+    { id: 'a2', submitted: addDays(t, -1), status: 'pending', sample: true, data: { firstName: 'Grace', lastName: 'Okafor', email: 'grace.okafor@students.example.org', phone: '(801) 555-0177', birthdate: '2008-07-02', street: '200 Example Ave', city: 'Midvale', zip: '84047', school: 'Hillcrest High School', schoolCity: 'Midvale', grade: 'Senior', parentName: 'Chidi Okafor', parentEmail: 'chidi.o@example.com', parentPhone: '(801) 555-0111', slip: null, slipLater: true, agree: true, attend: 'In person at the Capitol', why: 'Our community deals with a lot of fentanyl problems and I want to do something about it.', passion: 'Public health and running.', helped: 'I organized a drug-awareness week at my school.', accomplishment: 'Starting a peer support club.', heard: 'A friend on the council', leader: 'No', leaderWhy: '' } },
   ];
   const schools = [
     ['Herriman High School', 'Jordan', 'Herriman'], ['Mountain Ridge High School', 'Jordan', 'Herriman'], ['West High School', 'Salt Lake', 'Salt Lake City'], ['Skyline High School', 'Granite', 'Millcreek'],

@@ -33,7 +33,7 @@ const u = (s) => encodeURIComponent(s);
 // calendar = the AG's calendar: read from MS_AG_MAILBOX (the AG's mailbox) when set, else from your own calendars by name.
 export async function calendarEvents(env, from, to, calendar) {
   const range = `startDateTime=${from}T00:00:00&endDateTime=${to}T23:59:59&$top=200&$orderby=start/dateTime`;
-  const sel = '$select=id,subject,start,end,location,attendees,bodyPreview,categories,isCancelled,organizer';
+  const sel = '$select=id,subject,start,end,location,attendees,bodyPreview,categories,isCancelled,organizer,onlineMeeting';
   let path = `/users/${u(env.MS_MAILBOX)}/calendarView?${range}&${sel}`;
   if (calendar) {
     if (env.MS_AG_MAILBOX) path = `/users/${u(env.MS_AG_MAILBOX)}/calendarView?${range}&${sel}`;
@@ -53,7 +53,7 @@ export async function calendarEvents(env, from, to, calendar) {
   return out.filter((e) => !e.isCancelled).map((e) => ({
     id: e.id, subject: e.subject || '(no title)',
     date: e.start.dateTime.slice(0, 10), start: e.start.dateTime.slice(11, 16), end: e.end.dateTime.slice(11, 16),
-    location: e.location?.displayName || '', body: e.bodyPreview || '', categories: e.categories || [],
+    location: e.location?.displayName || '', joinUrl: e.onlineMeeting?.joinUrl || '', body: e.bodyPreview || '', categories: e.categories || [],
     attendees: (e.attendees || []).map((a) => ({ name: a.emailAddress?.name || a.emailAddress?.address, email: a.emailAddress?.address })),
   }));
 }

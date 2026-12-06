@@ -28,11 +28,17 @@ export async function onRequest({ request, env, params }) {
   try {
     if (route === 'status') return json({ backend: true, graph: graphReady(env) && isAdmin(request, env), user: who(request) || null });
 
+    if (route === 'apply' && request.method === 'GET') { // is the application window open? APPLY_OPENS / APPLY_CLOSES as YYYY-MM-DD
+      const t = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+      const opens = env.APPLY_OPENS || '', closes = env.APPLY_CLOSES || '';
+      return json({ open: (!opens || t >= opens) && (!closes || t <= closes), opens, closes });
+    }
     if (route === 'apply' && request.method === 'POST') {
       if (!env.DB) return json({ error: 'The application database is not set up yet.' }, 503);
       const form = await request.formData();
       let data; try { data = JSON.parse(form.get('data') || '{}'); } catch { return json({ error: 'Bad form' }, 400); }
-      if (!data.firstName || !data.lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email || '') || !data.agree) return json({ error: 'Please fill in the required fields.' }, 400);
+      if (!data.firstName || !data.lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email || '') || !data.agree || !data.parentEmail) return json({ error: 'Please fill in the required fields.' }, 400);
+      { const t = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }); if ((env.APPLY_OPENS && t < env.APPLY_OPENS) || (env.APPLY_CLOSES && t > env.APPLY_CLOSES)) return json({ error: 'Applications are closed.' }, 403); }
       if (JSON.stringify(data).length > 20000) return json({ error: 'Too long' }, 413);
       await ensureTables(env);
       const id = crypto.randomUUID();

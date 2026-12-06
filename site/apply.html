@@ -23,7 +23,7 @@
 <body>
 <header class="mast gut" style="padding-bottom:18px"><div class="wrap form"><div class="brand" style="gap:14px"><span id="mk"></span><span><h1 style="font-size:28px">Student Advisory Council</h1><span class="sub">Office of the Utah Attorney General · Application</span></span></div></div></header>
 <main class="gut"><div class="form">
-  <div class="card" id="intro"><p style="margin:0">High school students in grades 9–12 from anywhere in Utah are invited to apply. Members meet monthly with the Attorney General and office leaders and complete a legacy project that serves their community. Fields marked <span class="req">*</span> are required.</p></div>
+  <div class="card" id="intro"><p style="margin:0" id="introText"></p><p class="small muted" style="margin:8px 0 0">Fields marked <span class="req">*</span> are required. Questions? Email <a href="mailto:abhill@agutah.gov">abhill@agutah.gov</a>.</p></div>
   <form class="card" id="f" novalidate></form>
 </div></main>
 <script src="js/brand.js"></script>
@@ -34,18 +34,20 @@
 {
   if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
   document.getElementById('mk').innerHTML = LOGO.teneral(48);
+  document.getElementById('introText').textContent = FORM_INTRO;
   const f = document.getElementById('f');
   const fld = (x) => {
-    const lab = `<label for="f-${x.id}">${esc(x.label)}${x.req ? ' <span class="req">*</span>' : ''}</label>`;
-    const hint = x.hint ? `<div class="hint">${esc(x.hint)}</div>` : '';
+    const req = x.req ? ' <span class="req">*</span>' : '';
+    const hint = x.hint ? `<div class="hint">${esc(x.hint)}${x.slipLink ? ` <a href="${PERMISSION_FORM_URL}" target="_blank" rel="noopener">Download the permission form</a>.` : ''}</div>` : '';
+    const wrap = (inner, full) => `<div class="field ${x.half && !full ? '' : 'full'}" data-wrap="${x.id}" ${x.showIf ? 'hidden' : ''}>${inner}<div class="err" data-err="${x.id}"></div></div>`;
+    if (x.type === 'radio') return wrap(`<fieldset style="border:0;padding:0;margin:0"><legend class="flabel">${esc(x.label)}${req}</legend><div class="row">${x.options.map((o) => `<label class="check" style="margin-right:14px"><input type="radio" name="${x.id}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</div></fieldset>`, true);
+    if (x.type === 'agree') return wrap(`<label class="check"><input type="checkbox" id="f-${x.id}"> <span>${esc(x.label)}${req}</span></label>`, true);
+    const lab = `<label for="f-${x.id}">${esc(x.label)}${req}</label>`;
     let inp;
-    if (x.type === 'select') inp = `<select id="f-${x.id}" name="${x.id}" ${x.req ? 'required' : ''}><option value="">Choose…</option>${x.options.map((o) => `<option>${esc(o)}</option>`).join('')}</select>`;
-    else if (x.type === 'textarea') inp = `<textarea id="f-${x.id}" name="${x.id}" ${x.req ? 'required' : ''}></textarea>`;
-    else if (x.type === 'checks') return `<fieldset class="field full" style="border:0;padding:0;margin:0 0 12px"><legend class="flabel">${esc(x.label)}</legend>${x.options.map((o, i) => `<label class="check"><input type="checkbox" name="${x.id}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</fieldset>`;
-    else if (x.type === 'agree') return `<div class="field full"><label class="check"><input type="checkbox" id="f-${x.id}" name="${x.id}" required> <span>${esc(x.label)} <span class="req">*</span></span></label><div class="err" data-err="${x.id}"></div></div>`;
-    else if (x.type === 'file') inp = `<input id="f-${x.id}" name="${x.id}" type="file" accept="${x.accept || ''}" style="padding:8px 0">`;
-    else inp = `<input id="f-${x.id}" name="${x.id}" type="${x.type}" ${x.req ? 'required' : ''} autocomplete="${{ email: 'email', tel: 'tel' }[x.type] || 'on'}">`;
-    return `<div class="field ${x.half ? '' : 'full'}">${lab}${inp}${hint}<div class="err" data-err="${x.id}"></div></div>`;
+    if (x.type === 'textarea') inp = `<textarea id="f-${x.id}" maxlength="3000"></textarea>`;
+    else if (x.type === 'file') inp = `<input id="f-${x.id}" type="file" accept="${x.accept || ''}" style="padding:8px 0">`;
+    else inp = `<input id="f-${x.id}" type="${x.type}" autocomplete="${{ email: 'email', tel: 'tel', date: 'bday' }[x.type] || 'on'}" ${x.type === 'date' ? `max="${addDays(today(), -365 * 12)}"` : ''} ${x.id === 'zip' ? 'inputmode="numeric" maxlength="5"' : ''}>`;
+    return wrap(lab + inp + hint);
   };
   let html = '', open = false;
   for (const x of FORM_FIELDS) {
@@ -53,30 +55,40 @@
     else html += fld(x);
   }
   f.innerHTML = html + '</div><button class="btn primary" type="submit" style="margin-top:10px">Submit application</button> <span class="small muted" id="st"></span>';
+  const val = (x) => x.type === 'radio' ? (f.querySelector(`[name=${x.id}]:checked`)?.value || '') : x.type === 'agree' ? f.querySelector(`#f-${x.id}`).checked : x.type === 'file' ? f.querySelector(`#f-${x.id}`).files[0] : f.querySelector(`#f-${x.id}`).value.trim();
+  const shown = (x) => !x.showIf || val(FORM_FIELDS.find((y) => y.id === x.showIf[0])) === x.showIf[1];
+  f.addEventListener('change', () => { for (const x of FORM_FIELDS.filter((y) => y.showIf)) f.querySelector(`[data-wrap=${x.id}]`).hidden = !shown(x); });
+  // is the application window open? (set by the office: APPLY_OPENS / APPLY_CLOSES)
+  fetch('/api/apply').then((r) => r.ok ? r.json() : null).then((w) => { if (w && w.open === false) { document.getElementById('intro').insertAdjacentHTML('beforeend', `<p class="pill warn" style="margin-top:10px">Applications are closed${w.opens ? `. They open again ${esc(fmtDate(w.opens, { month: 'long', day: 'numeric', year: 'numeric' }))}` : ''}.</p>`); f.hidden = true; } }).catch(() => {});
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    document.querySelectorAll('[data-err]').forEach((x) => x.textContent = '');
-    const data = {}; let bad = null;
+    f.querySelectorAll('[data-err]').forEach((x) => x.textContent = '');
+    const data = {}, err = (id, m) => { f.querySelector(`[data-err=${id}]`).textContent = m; bad = bad || id; };
+    let bad = null;
     for (const x of FORM_FIELDS.filter((y) => y.id)) {
-      if (x.type === 'checks') data[x.id] = [...f.querySelectorAll(`[name=${x.id}]:checked`)].map((c) => c.value);
-      else if (x.type === 'agree') data[x.id] = f.querySelector(`#f-${x.id}`).checked;
-      else if (x.type === 'file') { const fl = f.querySelector(`#f-${x.id}`).files[0]; data[x.id] = fl ? { name: fl.name, size: fl.size, type: fl.type } : null; }
-      else data[x.id] = f.querySelector(`#f-${x.id}`).value.trim();
-      const empty = x.type === 'agree' ? !data[x.id] : x.type === 'file' ? !data[x.id] : !data[x.id] || (Array.isArray(data[x.id]) && !data[x.id].length);
-      if (x.req && empty) { f.querySelector(`[data-err=${x.id}]`).textContent = 'Please fill this in.'; bad = bad || x.id; }
-      if (x.type === 'email' && data[x.id] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data[x.id])) { f.querySelector(`[data-err=${x.id}]`).textContent = 'Check this email address.'; bad = bad || x.id; }
+      if (!shown(x)) continue;
+      let v = val(x);
+      if (x.type === 'file') { data[x.id] = v ? { name: v.name, size: v.size, type: v.type } : null; continue; }
+      data[x.id] = v;
+      if (x.req && !v) { err(x.id, 'Please answer this question.'); continue; }
+      if (x.type === 'email' && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) err(x.id, 'Check this email address.');
+      if (x.type === 'tel' && v) { const p = cleanPhone(v); if (!p) err(x.id, 'Enter a 10-digit phone number.'); else data[x.id] = p; }
+      if (x.pattern && v && !new RegExp(x.pattern).test(v)) err(x.id, x.patternMsg);
+      if (x.type === 'date' && v) { const a = ageOn(v); if (a < 13 || a > 20) err(x.id, 'Check this date. It should be your birthdate.'); }
     }
-    const slip = f.querySelector('#f-slip')?.files[0];
-    if (slip && slip.size > 10 * 1024 * 1024) { f.querySelector('[data-err=slip]').textContent = 'Please upload a file under 10 MB.'; bad = bad || 'slip'; }
-    if (bad) { f.querySelector('#f-' + bad)?.focus(); return; }
+    if (data.email && data.parentEmail && data.email.toLowerCase() === data.parentEmail.toLowerCase()) err('parentEmail', 'Use your parent or guardian’s own email, not yours.');
+    const slip = f.querySelector('#f-slip').files[0];
+    if (!slip && !data.slipLater) err('slip', 'Upload the signed permission form, or tick the box below if your parent will email it.');
+    if (slip && slip.size > 10 * 1024 * 1024) err('slip', 'Please upload a file under 10 MB.');
+    if (bad) { (f.querySelector('#f-' + bad) || f.querySelector(`[name=${bad}]`))?.focus(); return; }
+    data.school = cleanSchool(data.school);
     document.getElementById('st').textContent = 'Sending…';
-    let ok = false;
-    try { const fd = new FormData(); fd.append('data', JSON.stringify(data)); if (slip) fd.append('slip', slip); const r = await fetch('/api/apply', { method: 'POST', body: fd }); ok = r.ok; } catch { ok = false; }
-    if (!ok) { // no backend yet (demo): keep it in this browser so it shows up in Teneral here
-      Store.load(); DB().sac.applications.push({ id: 'a-' + uid(), submitted: today(), status: 'pending', local: true, data }); Store.save();
-    }
+    let ok = false, msg = '';
+    try { const fd = new FormData(); fd.append('data', JSON.stringify(data)); if (slip) fd.append('slip', slip); const r = await fetch('/api/apply', { method: 'POST', body: fd }); ok = r.ok; if (!ok && r.status !== 404 && r.status !== 405) msg = (await r.json().catch(() => ({}))).error || ''; } catch { ok = false; }
+    if (msg) { document.getElementById('st').textContent = msg; return; }
+    if (!ok) { Store.load(); DB().sac.applications.push({ id: 'a-' + uid(), submitted: today(), status: 'pending', local: true, data }); Store.save(); } // demo: no backend yet
     document.getElementById('intro').remove();
-    f.outerHTML = `<div class="card done"><h2 class="serif" style="font-size:28px">Thank you, ${esc(data.preferredName || data.firstName)}.</h2><p>Your application was received. We’ll email you at <b>${esc(data.email)}</b> after applications close.${data.slip ? '' : ' Remember to send your signed parent permission slip before your first meeting.'}</p></div>`;
+    f.outerHTML = `<div class="card done"><h2 class="serif" style="font-size:28px">Thank you, ${esc(data.firstName)}.</h2><p>Your application was received. We’ll email you at <b>${esc(data.email)}</b> after applications close.${slip ? '' : ' Please remember to have your parent or guardian email the signed permission form to abhill@agutah.gov.'}</p></div>`;
     scrollTo(0, 0);
   });
 }
