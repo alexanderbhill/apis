@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apis</title>
+<meta name="description" content="Apis: the AG aide-de-camp's workspace.">
+<link rel="icon" type="image/svg+xml" href="brand/apis-icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/apis.css">
+</head>
+<body>
+<header class="mast gut"><div class="wrap">
+  <div class="mast-top"><a class="brand" href="#retinue" id="brand"><span id="logo"></span><span><h1>Apis</h1><span class="sub">The aide-de-camp’s workspace · Office of the Utah Attorney General</span></span></a><div class="conn" id="conn"></div></div>
+  <nav class="tabs" id="nav" aria-label="Sections"></nav>
+</div></header>
+<main class="gut"><div class="wrap" id="page"><p class="lede">Loading…</p></div></main>
+<footer class="gut"><div class="wrap foot">Apis · built for the office intranet. Sample people, emails and events are made up and marked “sample”.</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/brand.js"></script>
+<script src="js/core.js"></script>
+<script src="js/data.js"></script>
+<script src="js/graph.js"></script>
+<script src="js/form.js"></script>
+<script src="js/retinue.js"></script>
+<script src="js/teneral.js"></script>
+<script src="js/swarm.js"></script>
+<script src="js/comb.js"></script>
+<script src="js/extras.js"></script>
+<script>
+(async () => {
+  document.getElementById('logo').innerHTML = LOGO.apis(46);
+  Store.load();
+  await Graph.init();
+  render();
+})();
+</script>
+</body>
+</html>

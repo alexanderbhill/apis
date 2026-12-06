@@ -1,0 +1,5 @@
+# Apis on Cloudflare Pages. The site is in site/, the backend in functions/.
+# Bindings (D1 database DB, R2 bucket SLIPS) and secrets are added in the Pages project settings; see docs/INTEGRATIONS.md.
+name = "apis"
+pages_build_output_dir = "site"
+compatibility_date = "2026-11-01"
