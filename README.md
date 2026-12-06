@@ -28,13 +28,16 @@ and labelled "sample".
 
 - `site/index.html` – the app; `site/apply.html` – the public AGSAC application form (embed it on the public site with `?embed=1`)
 - `site/css/apis.css` – the look
-- `site/js/brand.js` – the Apis and Teneral marks and tab icons (also `site/brand/*.svg`)
+- `site/js/brand.js` – the Apis mark and the page icons (also `site/brand/*.svg`)
 - `site/js/core.js` – saved data, router, dialogs, the Demo button, Outlook drafts
 - `site/js/data.js` – defaults, known places for mileage, sample data
 - `site/js/graph.js` – the browser side of the Microsoft 365 connection (falls back to sample data)
-- `site/js/form.js` – the application form: the council's 20 Microsoft Forms questions, plus the permission-form upload and the in-person/virtual question (edit here to change it)
+- `site/js/form.js` – the application form: the council's 20 Microsoft Forms questions, plus the in-person/virtual question (edit here to change it)
+- `site/permission.html`, `site/js/permission.js`, `site/forms/` – the parent permission form, signed online and stamped onto the official PDF
+- `site/request.html`, `site/js/request-form.js` – public requests for the Attorney General, which feed Comb
 - `site/js/retinue.js`, `teneral.js`, `swarm.js`, `comb.js`, `extras.js` (Pollen, Nectar, Apiary)
 - `functions/api/[[route]].js` – the backend routes; `functions/lib/graph.js` – Microsoft Graph calls
+- `functions/api/maps/miles.js` – driving miles from the Google Maps Routes API (needs the `GOOGLE_MAPS_KEY` secret)
 - `docs/INTEGRATIONS.md` – what IT needs to do to connect Microsoft 365 and lock the site to the coordinator
 
 ## Deploying on Cloudflare Pages
@@ -45,3 +48,5 @@ and labelled "sample".
 4. Later: add the D1 database, R2 bucket, Access policy and Microsoft settings from `docs/INTEGRATIONS.md`.
 
 Until the backend is set up, data is saved in the browser you use. Export a backup from **Apiary**.
+
+The handbook for the next aide (how to change things, which file controls what, what to do each year) is in the site itself: **Apiary → Maintaining Apis**.

@@ -5,18 +5,8 @@ const SAC = () => DB().sac;
 const memberBy = (q) => { q = String(q || '').toLowerCase(); return SAC().members.find((m) => m.email.toLowerCase() === q || m.parentEmail?.toLowerCase() === q); };
 const activeMembers = () => SAC().members.filter((m) => m.status !== 'inactive');
 
-/* ---------- reading emails ---------- */
-const EXCUSE_RX = /(excus|absen|miss(ing)?\b|won'?t be able|can'?t make|cannot make|not be able to (attend|make)|unable to attend)/i;
+/* ---------- reading emails: legacy project proposals ---------- */
 const PROJECT_RX = /legacy\s*project/i;
-function excuseReason(text) {
-  const t = text.toLowerCase();
-  if (/(tournament|game|meet\b|competition|concert|debate|recital|rehearsal|practice|band|choir|team|play\b|musical)/.test(t)) return 'School activity';
-  if (/(doctor|dentist|orthodont|sick|ill\b|appointment|surgery|medical|hospital)/.test(t)) return 'Medical';
-  if (/(funeral|family|wedding|travel|vacation|trip|out of town|grandm|grandp)/.test(t)) return 'Family';
-  if (/(work|job|shift)/.test(t)) return 'Work';
-  if (/(test|exam|ap |act\b|sat\b|finals)/.test(t)) return 'Testing';
-  return 'Not stated';
-}
 function membersIn(msg) { // the sender plus any member named or emailed in the message or attachment
   const text = `${msg.subject}\n${msg.body}\n${msg.attachment?.text || ''}`.toLowerCase();
   const found = new Set();
@@ -26,38 +16,28 @@ function membersIn(msg) { // the sender plus any member named or emailed in the 
 }
 async function scanInbox() {
   const since = addDays(today(), -60);
-  const msgs = await Graph.mail('excuse OR excused OR absence OR missing OR "legacy project" OR "permission form" OR "permission slip"', since);
+  const msgs = await Graph.mail('"legacy project" OR "permission form" OR "permission slip"', since);
   const seen = new Set(SAC().seenMail);
-  let ex = 0, pr = 0, slips = 0;
+  let pr = 0, slips = 0;
   for (const m of msgs) {
     if (seen.has(m.id)) continue;
-    const isMember = !!memberBy(m.from);
-    const txt = `${m.subject}\n${m.body}`;
     const fromM = SAC().members.find((x) => x.email.toLowerCase() === m.from.toLowerCase() || (x.parentEmail || '').toLowerCase() === m.from.toLowerCase());
-    if (fromM && m.attachment && /permission|slip|consent|waiver|release/i.test(`${m.attachment.name} ${m.subject}`)) {
-      if (!fromM.slip) { fromM.slip = { name: m.attachment.name, date: m.date, viaEmail: true }; slips++; }
+    if (fromM && m.attachment && /permission|slip|consent|waiver|release/i.test(`${m.attachment.name} ${m.subject}`)) { // a signed form emailed in
+      if (!fromM.slip) { fromM.slip = { name: m.attachment.name, date: m.date, method: 'email' }; slips++; }
       seen.add(m.id); continue;
     }
-    const isProject = PROJECT_RX.test(m.subject) || (m.attachment && /legacy|proposal/i.test(m.attachment.name)) || (PROJECT_RX.test(m.body) && !EXCUSE_RX.test(txt));
-    if (isProject) {
-      SAC().projects.unshift({ id: 'p-' + uid(), mailId: m.id, members: membersIn(m), fromName: m.fromName, from: m.from, subject: m.subject, text: (m.attachment?.text || m.body).trim(), emailBody: m.body, attachment: m.attachment?.name || '', received: m.date, status: 'new', comments: '', grade: '', sample: !!m.sample });
-      pr++;
-    } else if (EXCUSE_RX.test(txt) && isMember) {
-      SAC().excusals.unshift({ id: 'x-' + uid(), mailId: m.id, memberId: memberBy(m.from).id, subject: m.subject, body: m.body, date: m.date, meeting: '', reason: excuseReason(txt), status: 'new', sample: !!m.sample });
-      ex++;
-    } else continue;
-    seen.add(m.id);
+    const isProject = PROJECT_RX.test(m.subject) || (m.attachment && /legacy|proposal/i.test(m.attachment.name)) || PROJECT_RX.test(m.body);
+    if (!isProject) continue;
+    SAC().projects.unshift({ id: 'p-' + uid(), mailId: m.id, members: membersIn(m), fromName: m.fromName, from: m.from, subject: m.subject, text: (m.attachment?.text || m.body).trim(), emailBody: m.body, attachment: m.attachment?.name || '', received: m.date, status: 'new', comments: '', grade: '', sample: !!m.sample });
+    pr++; seen.add(m.id);
   }
   SAC().seenMail = [...seen];
-  // attach each excusal to the next meeting after the email was sent
-  const meets = await sacMeetings(addDays(today(), -60), addDays(today(), 120));
-  for (const x of SAC().excusals) if (!x.meeting) { const m = meets.find((e) => e.date >= x.date); x.meeting = m ? m.date : ''; }
   Store.save();
-  return { ex, pr, slips };
+  return { pr, slips };
 }
 async function sacMeetings(from, to) {
   const evs = await Graph.events('mine', from, to);
-  return evs.filter((e) => /student advisory|agsac|\bsac\b/i.test(e.subject) || (e.categories || []).includes('AGSAC'));
+  return evs.filter((e) => /student advisory council/i.test(e.subject) || (e.categories || []).includes('Student Advisory Council'));
 }
 
 /* ---------- suggested feedback on legacy projects ----------
@@ -97,12 +77,24 @@ function claudePrompt(p) {
 const projectNames = (p) => p.members.map((id) => SAC().members.find((m) => m.id === id)?.name).filter(Boolean).join(' and ') || p.fromName || p.from;
 
 /* ---------- emails ---------- */
+const COUNCIL = 'Student Advisory Council';
 function meetingEmail(ev, kind) {
   const s = DB().settings;
   const when = `${fmtLong(ev.date)}, ${fmtTime(ev.start)}–${fmtTime(ev.end)}`;
-  const subject = kind === 'day' ? `Today: ${s.sacShort} meeting at ${fmtTime(ev.start)}` : `${s.sacShort} meeting next week: ${fmtDate(ev.date, { weekday: 'long', month: 'long', day: 'numeric' })}`;
-  const body = `Hi everyone,\n\n${kind === 'day' ? 'A reminder that our council meeting is today.' : 'Our next council meeting is one week from today.'}\n\nWhen: ${when}\nWhere: ${ev.location}\n${ev.joinUrl ? `Joining virtually: ${ev.joinUrl}\n` : 'Joining virtually: the Teams link is in the calendar invitation.\n'}${ev.body ? `\n${ev.body}\n` : ''}\nPlease arrive 10 minutes early and bring your legacy project notes. If you can't attend, reply to this email before the meeting with the reason so you can be excused.\n\nSee you there,\n${s.sacSignature}`;
+  const subject = kind === 'day' ? `Today: ${COUNCIL} meeting at ${fmtTime(ev.start)}` : `${COUNCIL} meeting next week: ${fmtDate(ev.date, { weekday: 'long', month: 'long', day: 'numeric' })}`;
+  const body = `Hi everyone,\n\n${kind === 'day' ? 'A reminder that our council meeting is today.' : 'Our next council meeting is one week from today.'}\n\nWhen: ${when}\nWhere: ${ev.location}\n${ev.joinUrl ? `Joining virtually: ${ev.joinUrl}\n` : 'Joining virtually: the Teams link is in the calendar invitation.\n'}${ev.body ? `\n${ev.body}\n` : ''}\nPlease arrive 10 minutes early and bring your legacy project notes. If you're joining virtually or can't make it, reply and let me know before the meeting.\n\nSee you there,\n${s.sacSignature}`;
   return { subject, body };
+}
+const permissionUrl = (m) => { const u = new URL('permission.html', location.href); if (m) { u.searchParams.set('child', m.name.replace(/ \(sample\)/, '')); if (m.parentName) u.searchParams.set('parent', m.parentName); if (m.parentEmail) u.searchParams.set('email', m.parentEmail); } return u.href; };
+
+/* ---------- roll (attendance by month) ---------- */
+const ROLL = { P: ['Present', 'ok'], V: ['Virtual', ''], E: ['Excused', 'gold'], A: ['Absent', 'warn'] };
+const yearMonths = (start) => { const d = parseYmd(start); return Array.from({ length: 9 }, (_, k) => ymd(new Date(d.getFullYear(), d.getMonth() + k, 1)).slice(0, 7)); };
+const monthLabel = (ym, o = { month: 'short' }) => parseYmd(ym + '-01').toLocaleDateString('en-US', o);
+function rollStats(m, months) {
+  let held = 0, came = 0;
+  for (const ym of months) { const r = SAC().roll[ym]; const v = r?.s?.[m.id]; if (!r || !v) continue; held++; if (v === 'P' || v === 'V') came++; }
+  return { held, came, pct: held ? Math.round(came / held * 100) : null };
 }
 
 /* ---------- page ---------- */
@@ -110,12 +102,12 @@ PAGES.teneral = {
   title: 'Teneral',
   render(el) {
     const sac = SAC();
-    const newEx = sac.excusals.filter((x) => x.status === 'new').length;
     const newPr = sac.projects.filter((p) => p.status !== 'sent').length;
     const pend = sac.applications.filter((a) => a.status === 'pending').length;
-    const st = subtabs('teneral', [['overview', 'Overview'], ['roster', 'Roster', activeMembers().length], ['applications', 'Applications', pend, pend > 0], ['excusals', 'Excusals', newEx, newEx > 0], ['projects', 'Legacy projects', newPr, newPr > 0], ['meetings', 'Meetings & reminders'], ['outreach', 'School outreach']], 'overview');
-    el.innerHTML = phead('teneral', LOGO.teneral(56), 'Teneral', `Your Student Advisory Council hub: applications, roster and permission slips, excusals and legacy projects read from your Outlook, meeting reminders and school outreach.`, `<button class="btn primary" id="t-scan">Check Outlook</button>`) + (activeMembers().length ? '' : `<div class="demo-banner">No council members yet. Approve applications, import your roster, or press <b>Demo → Load sample data</b> to try every feature with a sample council.</div>`) + st.html + `<div id="t-body"></div>`;
-    $('#t-scan', el).onclick = async () => { const r = await scanInbox(); toast(`Found ${plural(r.ex, 'new excusal')}, ${plural(r.pr, 'new legacy project')} and ${plural(r.slips, 'permission form')}${Graph.connected ? '' : ' (sample inbox)'}`); render(); };
+    const noSlip = activeMembers().filter((m) => !m.slip).length;
+    const st = subtabs('teneral', [['overview', 'Overview'], ['roster', 'Roster', activeMembers().length], ['roll', 'Roll'], ['slips', 'Permission slips', noSlip || '', noSlip > 0], ['applications', 'Applications', pend, pend > 0], ['projects', 'Legacy projects', newPr, newPr > 0], ['meetings', 'Meetings & reminders'], ['outreach', 'School outreach']], 'overview');
+    el.innerHTML = phead('teneral', markTile('teneral'), 'Teneral', `Your Student Advisory Council hub: applications, the roster, monthly roll, online permission slips, legacy projects read from your Outlook, meeting reminders and school outreach.`, `<button class="btn primary" id="t-scan">Check Outlook</button>`) + (activeMembers().length ? '' : `<div class="demo-banner">No council members yet. Approve applications, import your roster, or press <b>Demo → Load sample data</b> to try every feature with a sample council.</div>`) + st.html + `<div id="t-body"></div>`;
+    $('#t-scan', el).onclick = async () => { const r = await scanInbox(); toast(`Found ${plural(r.pr, 'new legacy project')} and ${plural(r.slips, 'emailed permission form')}${Graph.connected ? '' : ' (sample inbox)'}`); render(); };
     TEN[st.cur]($('#t-body', el));
   },
 };
@@ -127,21 +119,26 @@ TEN.overview = async (el) => {
   const submitted = new Set(sac.projects.flatMap((p) => p.members));
   const meets = await sacMeetings(today(), addDays(today(), 90));
   const next = meets[0];
+  const months = yearMonths(schoolYearStart(today()));
+  const lastHeld = months.filter((ym) => ym + '-01' <= today()).reverse().find((ym) => sac.roll[ym]);
+  const missingRoll = months.filter((ym) => { const d = thirdWednesday(+ym.slice(0, 4), +ym.slice(5) - 1); return d < today() && !sac.roll[ym]; });
+  const rates = mem.map((m) => rollStats(m, months).pct).filter((x) => x != null);
   const cands = mem.filter((m) => m.leader), chair = mem.find((m) => m.role === 'Chair'), vice = mem.find((m) => m.role === 'Vice Chair');
+  const avg = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null;
   el.innerHTML = `<div class="grid4" style="margin-bottom:22px">
     <div class="stat"><b>${mem.length}</b><span>members</span></div>
-    <div class="stat ${noSlip ? 'warn' : ''}"><b>${noSlip}</b><span>missing a permission form</span></div>
+    <div class="stat ${noSlip ? 'warn' : ''}"><b>${noSlip}</b><span>missing a permission slip</span></div>
     <div class="stat"><b>${submitted.size}/${mem.length}</b><span>legacy projects in</span></div>
-    <div class="stat ${sac.excusals.some((x) => x.status === 'new') ? 'warn' : ''}"><b>${sac.excusals.filter((x) => x.status === 'new').length}</b><span>excusals to answer</span></div></div>
+    <div class="stat"><b>${avg == null ? '—' : avg + '%'}</b><span>average attendance this year</span></div></div>
   <div class="grid2"><div class="card"><h2>Next meeting</h2>${next ? `<p class="serif" style="font-size:22px;margin:4px 0;color:var(--navy)">${esc(fmtLong(next.date))}</p><p style="margin:0">${esc(fmtTime(next.start))}–${esc(fmtTime(next.end))} · ${esc(next.location)}</p><p class="small muted">${esc(next.body || '')}</p>
-     <p class="small"><b>${daysUntil(next.date)} days away.</b> Week-before reminder: ${reminderState(next, 'week')}. Day-of reminder: ${reminderState(next, 'day')}.</p><button class="btn" data-sub="teneral:meetings">Reminders</button>${next.sample ? ' <span class="pill muted">sample event</span>' : ''}` : '<p class="muted">No council meeting on your calendar in the next 90 days. Meetings are found by the words “Student Advisory Council” or “AGSAC” in the title.</p>'}</div>
+     <p class="small"><b>${daysUntil(next.date)} days away.</b> Week-before reminder: ${reminderState(next, 'week')}. Day-of reminder: ${reminderState(next, 'day')}.</p><div class="row"><button class="btn" data-sub="teneral:meetings">Reminders</button><button class="btn" data-sub="teneral:roll">Take roll</button></div>${next.sample ? ' <span class="pill muted">sample event</span>' : ''}` : '<p class="muted">No council meeting on your calendar in the next 90 days. Meetings are found by “Student Advisory Council” in the title.</p>'}</div>
     <div class="card"><h2>Needs you</h2><ul class="small">
+      ${missingRoll.length ? `<li><a href="#teneral-roll">Roll not taken for ${esc(missingRoll.map((ym) => monthLabel(ym, { month: 'long' })).join(', '))}</a></li>` : ''}
       ${sac.applications.filter((a) => a.status === 'pending').length ? `<li><a href="#teneral-applications">${plural(sac.applications.filter((a) => a.status === 'pending').length, 'application')} waiting for approval</a></li>` : ''}
-      ${sac.excusals.filter((x) => x.status === 'new').length ? `<li><a href="#teneral-excusals">${plural(sac.excusals.filter((x) => x.status === 'new').length, 'excusal request')} to answer</a></li>` : ''}
       ${sac.projects.filter((p) => p.status !== 'sent').length ? `<li><a href="#teneral-projects">${plural(sac.projects.filter((p) => p.status !== 'sent').length, 'legacy project')} to review</a></li>` : ''}
-      ${noSlip ? `<li><a href="#teneral-roster">${plural(noSlip, 'member')} without a permission form</a></li>` : ''}
+      ${noSlip ? `<li><a href="#teneral-slips">${plural(noSlip, 'member')} without a signed permission slip</a></li>` : ''}
       ${mem.length - submitted.size > 0 && mem.length ? `<li><a href="#teneral-projects">${plural(mem.length - submitted.size, 'member')} haven’t sent a legacy project</a></li>` : ''}
-    </ul><p class="small muted">Press <b>Check Outlook</b> to look for new excusals, proposals and emailed permission forms.</p></div></div>
+    </ul>${lastHeld ? `<p class="small muted">Last roll: ${esc(monthLabel(lastHeld, { month: 'long' }))}.</p>` : ''}</div></div>
   <div class="card"><h2>Chair and Vice Chair</h2><p class="desc">${cands.length} members asked to be considered. Their answers are in each profile.</p>
     <div class="grid2"><div class="field"><label for="ld-c">Chair</label><select id="ld-c"><option value="">Not chosen</option>${cands.map((m) => `<option value="${m.id}" ${chair?.id === m.id ? 'selected' : ''}>${esc(m.name)} · ${esc(m.school)}</option>`).join('')}</select></div>
     <div class="field"><label for="ld-v">Vice Chair</label><select id="ld-v"><option value="">Not chosen</option>${cands.map((m) => `<option value="${m.id}" ${vice?.id === m.id ? 'selected' : ''}>${esc(m.name)} · ${esc(m.school)}</option>`).join('')}</select></div></div>
@@ -155,68 +152,124 @@ function reminderState(ev, kind) {
   const due = kind === 'week' ? addDays(ev.date, -7) : ev.date;
   return due < today() ? `<span class="pill warn">missed (${esc(fmtDate(due))})</span>` : `<span class="pill gold">due ${esc(fmtDate(due))}</span>`;
 }
+const photoPill = (m) => !m.slip ? '<span class="pill muted">unknown</span>' : m.slip.photo === 'no' ? '<span class="pill warn">No photos</span>' : m.slip.photo === 'yes' ? '<span class="pill ok">OK</span>' : '<span class="pill muted">not marked</span>';
 
 TEN.roster = (el) => {
   const q = (UI.rq || '').toLowerCase();
   const list = SAC().members.filter((m) => !q || `${m.name} ${m.school} ${m.email} ${m.district}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   const done = new Set(SAC().projects.flatMap((p) => p.members));
+  const months = yearMonths(schoolYearStart(today()));
   el.innerHTML = `<div class="filters"><div class="field grow" style="flex:1"><label for="rq">Search</label><input id="rq" type="search" value="${esc(UI.rq || '')}" placeholder="Name, school, district"></div>
-    <button class="btn" id="r-add">Add member</button><label class="btn">Import CSV<input type="file" id="r-csv" accept=".csv" hidden></label><button class="btn" id="r-exp">Export CSV</button>
-    <button class="btn" id="r-slips">Ask for missing slips</button></div>
-    ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>School</th><th>Grade</th><th>Attends</th><th>Permission form</th><th>Legacy project</th><th>Absences</th><th></th></tr></thead><tbody>
-    ${list.map((m) => `<tr class="${m.status === 'inactive' ? 'off' : ''}"><td><b>${esc(m.name)}</b>${m.role ? ` <span class="pill solid">${esc(m.role)}</span>` : ''}<div class="tiny muted">${esc(m.email)}</div></td><td>${esc(m.school)}<div class="tiny muted">${esc(m.district || '')}</div></td><td>${esc(m.grade)}</td><td>${m.attend === 'Virtually' ? 'Virtually' : m.attend ? 'In person' : '—'}</td>
-      <td>${m.slip ? `<span class="pill ok">On file</span> <span class="tiny muted">${esc(fmtDate(m.slip.date))}</span>` : '<span class="pill warn">Missing</span>'}</td>
+    <button class="btn" id="r-add">Add member</button><label class="btn">Import CSV<input type="file" id="r-csv" accept=".csv" hidden></label><button class="btn" id="r-exp">Export CSV</button></div>
+    ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>School</th><th>Grade</th><th>Attends</th><th>Permission slip</th><th>Photos</th><th>Legacy project</th><th class="r">Attendance</th><th></th></tr></thead><tbody>
+    ${list.map((m) => { const r = rollStats(m, months); return `<tr class="${m.status === 'inactive' ? 'off' : ''}"><td><b>${esc(m.name)}</b>${m.role ? ` <span class="pill solid">${esc(m.role)}</span>` : ''}<div class="tiny muted">${esc(m.email)}</div></td><td>${esc(m.school)}<div class="tiny muted">${esc(m.district || '')}</div></td><td>${esc(m.grade)}</td><td>${m.attend === 'Virtually' ? 'Virtually' : m.attend ? 'In person' : '—'}</td>
+      <td>${m.slip ? `<span class="pill ok">${m.slip.method === 'digital' ? 'Signed online' : 'On file'}</span> <span class="tiny muted">${esc(fmtDate(m.slip.date))}</span>` : '<span class="pill warn">Missing</span>'}</td>
+      <td>${photoPill(m)}</td>
       <td>${done.has(m.id) ? '<span class="pill ok">Sent in</span>' : '<span class="pill muted">Not yet</span>'}</td>
-      <td class="r">${Object.values(m.attendance || {}).filter((v) => v !== 'present').length}</td>
-      <td><button class="btn sm" data-prof="${m.id}">Profile</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No members match.</div>'}`;
+      <td class="r">${r.pct == null ? '<span class="muted">—</span>' : `<b class="${r.pct < 70 ? 'bad' : ''}">${r.pct}%</b><div class="tiny muted">${r.came} of ${r.held}</div>`}</td>
+      <td><button class="btn sm" data-prof="${m.id}">Profile</button></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No members match.</div>'}`;
   const rq = $('#rq', el); rq.oninput = () => { UI.rq = rq.value; TEN.roster(el); $('#rq', el).focus(); $('#rq', el).setSelectionRange(rq.value.length, rq.value.length); };
   $$('[data-prof]', el).forEach((b) => b.onclick = () => profile(b.dataset.prof));
   $('#r-add', el).onclick = () => profile(null);
-  $('#r-exp', el).onclick = () => download('agsac-roster.csv', toCSV(SAC().members.map((m) => ({ ...m, slip: m.slip ? 'yes' : 'no' })), ['name', 'email', 'phone', 'school', 'district', 'grade', 'parentName', 'parentEmail', 'slip']));
+  $('#r-exp', el).onclick = () => download('student-advisory-council-roster.csv', toCSV(SAC().members.map((m) => ({ ...m, slip: m.slip ? 'yes' : 'no', photos: m.slip?.photo || '', attendance: rollStats(m, months).pct ?? '' })), ['name', 'email', 'phone', 'school', 'district', 'grade', 'parentName', 'parentEmail', 'slip', 'photos', 'attendance']));
   $('#r-csv', el).onchange = async (e) => {
     const rows = parseCSV(await e.target.files[0].text()); let n = 0;
     const pick = (r, ...keys) => { for (const k of Object.keys(r)) if (keys.some((x) => k.toLowerCase().includes(x))) return r[k]; return ''; };
     for (const r of rows) {
       const email = pick(r, 'student email', 'email'); if (!email || memberBy(email)) continue;
-      SAC().members.push({ id: 'm-' + uid(), name: pick(r, 'name') || `${pick(r, 'first')} ${pick(r, 'last')}`.trim(), email, phone: pick(r, 'phone'), school: pick(r, 'school'), district: pick(r, 'district'), grade: pick(r, 'grade'), parentName: pick(r, 'parent name', 'guardian name'), parentEmail: pick(r, 'parent email', 'guardian email'), slip: /yes|true|on file/i.test(pick(r, 'slip', 'permission')) ? { name: 'on file', date: today() } : null, joined: today(), attendance: {} });
+      SAC().members.push({ id: 'm-' + uid(), name: pick(r, 'name') || `${pick(r, 'first')} ${pick(r, 'last')}`.trim(), email, phone: pick(r, 'phone'), school: pick(r, 'school'), district: pick(r, 'district'), grade: pick(r, 'grade'), parentName: pick(r, 'parent name', 'guardian name'), parentEmail: pick(r, 'parent email', 'guardian email'), slip: /yes|true|on file/i.test(pick(r, 'slip', 'permission')) ? { name: 'on file', date: today() } : null, joined: today() });
       n++;
     }
     Store.save(); toast(`Imported ${plural(n, 'member')}`); render();
   };
-  $('#r-slips', el).onclick = () => {
-    const miss = activeMembers().filter((m) => !m.slip);
-    if (!miss.length) return toast('Every member has a permission slip on file');
-    Mail.send({ bcc: miss.flatMap((m) => [m.email, m.parentEmail].filter(Boolean)), subject: `${DB().settings.sacShort}: permission form needed`, body: `Hello,\n\nWe don't have a signed parent permission slip on file yet for your student's membership on the ${DB().settings.sacName}. Please sign the permission form (${DB().settings.permissionFormUrl || PERMISSION_FORM_URL}) and reply to this email with a signed copy (a PDF or a clear photo is fine) before our next meeting.\n\nThank you,\n${DB().settings.sacSignature}` });
-  };
 };
 function profile(id) {
-  const m = id ? SAC().members.find((x) => x.id === id) : { id: 'm-' + uid(), name: '', email: '', school: '', grade: '', district: '', phone: '', parentName: '', parentEmail: '', slip: null, attendance: {}, joined: today(), notes: '' };
+  const m = id ? SAC().members.find((x) => x.id === id) : { id: 'm-' + uid(), name: '', email: '', school: '', grade: '', district: '', phone: '', parentName: '', parentEmail: '', slip: null, joined: today(), notes: '' };
   const projects = SAC().projects.filter((p) => p.members.includes(m.id));
-  const exc = SAC().excusals.filter((x) => x.memberId === m.id);
+  const months = yearMonths(schoolYearStart(today()));
   const f = (k, l, t = 'text') => `<div class="field"><label for="pf-${k}">${l}</label><input id="pf-${k}" type="${t}" value="${esc(m[k] || '')}"></div>`;
   const md = modal({ title: id ? m.name : 'Add member', wide: true, body: `<div class="grid2"><div>${f('name', 'Name')}${f('email', 'Email', 'email')}${f('phone', 'Phone', 'tel')}${f('school', 'School')}<div class="grid2">${f('grade', 'Grade')}${f('district', 'District')}</div>${f('parentName', 'Parent or guardian')}${f('parentEmail', 'Parent email', 'email')}
     <div class="field"><label for="pf-notes">Notes</label><textarea id="pf-notes">${esc(m.notes || '')}</textarea></div></div>
-    <div><h4>Permission form</h4>${m.slip ? `<p><span class="pill ok">On file</span> ${esc(m.slip.name)} · ${esc(fmtDate(m.slip.date))}</p>` : '<p><span class="pill warn">Missing</span></p>'}<label class="btn sm">Attach slip<input type="file" id="pf-slip" hidden></label>
+    <div><h4>Permission slip</h4>${m.slip ? `<p><span class="pill ok">${m.slip.method === 'digital' ? 'Signed online' : 'On file'}</span> ${esc(m.slip.name)} · ${esc(fmtDate(m.slip.date))} · photos: ${photoPill(m)}</p>` : '<p><span class="pill warn">Missing</span></p>'}
+      <div class="row"><label class="btn sm">Attach a signed copy<input type="file" id="pf-slip" hidden></label>${id ? `<button class="btn sm" id="pf-link">Copy signing link</button>` : ''}</div>
+      <div class="field" style="margin-top:8px"><label for="pf-photo">Photo release</label><select id="pf-photo"><option value="">Not marked</option><option value="yes" ${m.slip?.photo === 'yes' ? 'selected' : ''}>Yes, may be photographed</option><option value="no" ${m.slip?.photo === 'no' ? 'selected' : ''}>No photos</option></select></div>
     <h4>From the application</h4><p class="small">${m.attend ? `Attends ${esc(m.attend.toLowerCase())}. ` : ''}${m.birthdate ? `Born ${esc(fmtDate(m.birthdate, { month: 'short', day: 'numeric', year: 'numeric' }))}. ` : ''}${m.street ? `${esc(m.street)}, ${esc(m.city || '')} ${esc(m.zip || '')}. ` : ''}${m.leader ? 'Wants to be considered for Chair or Vice Chair.' : ''}</p>
     ${m.answers ? `<details><summary class="small"><b>Read their answers</b></summary>${ESSAYS.concat('heard').filter((k) => m.answers[k]).map((k) => `<div class="small" style="margin:8px 0"><b>${esc(FORM_FIELDS.find((f) => f.id === k).label)}</b><div style="white-space:pre-wrap">${esc(m.answers[k])}</div></div>`).join('')}</details>` : ''}
     <div class="field" style="margin-top:10px"><label for="pf-role">Council role</label><select id="pf-role">${['', 'Chair', 'Vice Chair'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${r || 'Member'}</option>`).join('')}</select></div>
-    <h4>Legacy project</h4>${projects.length ? projects.map((p) => `<p class="small"><b>${esc(p.subject)}</b> · <span class="pill ${p.status === 'sent' ? 'ok' : 'gold'}">${p.status === 'sent' ? 'feedback sent' : 'to review'}</span>${p.grade ? ` · ${esc(p.grade)}` : ''}</p>`).join('') : '<p class="small muted">Nothing sent in yet.</p>'}
-    <h4>Absences</h4>${exc.length ? exc.map((x) => `<p class="small">${esc(fmtDate(x.meeting || x.date))}: ${esc(x.reason)} · ${x.status === 'excused' ? '<span class="pill ok">excused</span>' : x.status === 'unexcused' ? '<span class="pill warn">not excused</span>' : '<span class="pill gold">pending</span>'}</p>`).join('') : '<p class="small muted">None.</p>'}
+    <h4>Legacy project</h4>${projects.length ? projects.map((p) => `<p class="small"><b>${esc(projTitle(p))}</b> · <span class="pill ${p.status === 'sent' ? 'ok' : 'gold'}">${p.status === 'sent' ? 'feedback sent' : 'to review'}</span>${p.grade ? ` · ${esc(p.grade)}` : ''}</p>`).join('') : '<p class="small muted">Nothing sent in yet.</p>'}
+    <h4>Roll this year</h4><div class="row">${months.filter((ym) => SAC().roll[ym]).map((ym) => { const v = SAC().roll[ym].s[m.id]; return `<span class="pill ${v ? ROLL[v][1] : 'muted'}">${esc(monthLabel(ym))}: ${v ? ROLL[v][0] : '—'}</span>`; }).join('') || '<span class="small muted">No meetings recorded yet.</span>'}</div>
     <p class="tiny muted">Joined ${esc(fmtDate(m.joined))}${m.sample ? ' · sample student' : ''}</p></div></div>`,
     foot: `<button class="btn primary" data-save>Save</button>${id ? `<button class="btn" data-mail>Email</button><button class="btn danger" data-off>${m.status === 'inactive' ? 'Reactivate' : 'Mark inactive'}</button>` : ''}<button class="btn" data-x>Cancel</button>` });
-  const slipIn = $('#pf-slip', md.el); slipIn.onchange = () => { m.slip = { name: slipIn.files[0].name, date: today() }; toast('Slip attached. Save to keep it.'); };
+  const slipIn = $('#pf-slip', md.el); slipIn.onchange = () => { m.slip = { name: slipIn.files[0].name, date: today(), method: 'upload', photo: $('#pf-photo', md.el).value }; toast('Slip attached. Save to keep it.'); };
+  if (id) $('#pf-link', md.el).onclick = () => copyText(permissionUrl(m));
   $('[data-save]', md.el).onclick = () => {
     for (const k of ['name', 'email', 'phone', 'school', 'grade', 'district', 'parentName', 'parentEmail']) m[k] = $('#pf-' + k, md.el).value.trim();
     m.notes = $('#pf-notes', md.el).value; m.role = $('#pf-role', md.el).value;
+    const ph = $('#pf-photo', md.el).value; if (m.slip) m.slip.photo = ph;
     if (!m.name || !m.email) return toast('Name and email are needed');
     if (!id) SAC().members.push(m);
     Store.save(); md.close(); render();
   };
   if (id) {
-    $('[data-mail]', md.el).onclick = () => Mail.send({ to: [m.email], subject: '', body: `Hi ${m.name.split(' ')[0]},\n\n` });
+    $('[data-mail]', md.el).onclick = () => Mail.send({ to: [m.email], subject: '', body: `Hi ${firstName(m.name)},\n\n` });
     $('[data-off]', md.el).onclick = () => { m.status = m.status === 'inactive' ? 'active' : 'inactive'; Store.save(); md.close(); render(); };
   }
 }
+
+/* ---------- Roll ---------- */
+TEN.roll = async (el) => {
+  const sac = SAC(), mem = activeMembers().slice().sort((a, b) => a.name.localeCompare(b.name));
+  const start = UI.rollYear || schoolYearStart(today());
+  const months = yearMonths(start);
+  const meets = await sacMeetings(addDays(start, -1), addDays(start, 280));
+  const meetIn = (ym) => sac.roll[ym]?.date || meets.find((e) => e.date.startsWith(ym))?.date || thirdWednesday(+ym.slice(0, 4), +ym.slice(5) - 1);
+  const def = months.filter((ym) => meetIn(ym) <= today()).at(-1) || months[0];
+  const cur = UI.rollMonth && months.includes(UI.rollMonth) ? UI.rollMonth : def;
+  const r = sac.roll[cur] || { date: meetIn(cur), s: {} };
+  const counts = Object.fromEntries(Object.keys(ROLL).map((k) => [k, mem.filter((m) => r.s[m.id] === k).length]));
+  const y0 = +start.slice(0, 4);
+  el.innerHTML = `<div class="filters"><div class="field"><label for="ry">School year</label><select id="ry">${[y0 - 1, y0, y0 + 1].map((y) => `<option value="${y}-09-01" ${y === y0 ? 'selected' : ''}>${y}–${String(y + 1).slice(2)}</option>`).join('')}</select></div>
+      <div class="seg" role="tablist" aria-label="Month">${months.map((ym) => `<button data-rm="${ym}" class="${ym === cur ? 'on' : ''}">${esc(monthLabel(ym))}${sac.roll[ym] ? ' ✓' : ''}</button>`).join('')}</div></div>
+    <div class="card"><div class="spread"><div><h2>Roll · ${esc(monthLabel(cur, { month: 'long', year: 'numeric' }))}</h2><p class="desc" style="margin:0">One meeting a month, on a Wednesday. Tap each student. Students far from Salt Lake City can be marked <b>Virtual</b>, which counts as attending.</p></div>
+      <div class="field" style="margin:0"><label for="r-date">Meeting date</label><input id="r-date" type="date" value="${esc(r.date)}" style="width:190px"></div></div>
+      <div class="row" style="margin:12px 0">${Object.entries(ROLL).map(([k, [l, c]]) => `<span class="pill ${c}">${l}: ${counts[k]}</span>`).join('')}<span class="pill muted">Not marked: ${mem.length - Object.values(counts).reduce((a, b) => a + b, 0)}</span><span style="flex:1"></span><button class="btn sm" id="r-allp">Mark the rest present</button><button class="btn sm" id="r-mail" ${counts.A + counts.E ? '' : 'disabled'}>Email the ${counts.A + counts.E} who missed it</button></div>
+      ${mem.length ? `<div class="rollist">${mem.map((m) => `<div class="rollrow"><div><b>${esc(m.name)}</b><div class="tiny muted">${esc(m.school)}</div></div><div class="seg">${Object.entries(ROLL).map(([k, [l]]) => `<button data-mark="${m.id}:${k}" class="${r.s[m.id] === k ? 'on r' + k : ''}" aria-pressed="${r.s[m.id] === k}">${l}</button>`).join('')}</div></div>`).join('')}</div>` : '<div class="empty">No members yet.</div>'}
+      <div class="field" style="margin-top:12px"><label for="r-notes">Meeting notes (optional)</label><textarea id="r-notes" placeholder="Speaker, what was covered, who presented a project update…">${esc(r.notes || '')}</textarea></div></div>
+    <div class="card"><div class="spread"><h2>The year at a glance</h2><button class="btn sm" id="r-csv">Download CSV</button></div>
+      ${mem.length ? `<div class="tablewrap"><table class="t roll"><thead><tr><th>Member</th>${months.map((ym) => `<th class="c">${esc(monthLabel(ym))}</th>`).join('')}<th class="r">Attended</th></tr></thead><tbody>
+      ${mem.map((m) => { const st = rollStats(m, months); return `<tr><td><b>${esc(m.name)}</b></td>${months.map((ym) => { const v = sac.roll[ym]?.s?.[m.id]; return `<td class="c"><span class="dot ${v ? 'r' + v : ''}" title="${v ? ROLL[v][0] : 'not recorded'}">${v || '·'}</span></td>`; }).join('')}<td class="r">${st.pct == null ? '—' : `<b class="${st.pct < 70 ? 'bad' : ''}">${st.pct}%</b> <span class="tiny muted">${st.came}/${st.held}</span>`}</td></tr>`; }).join('')}
+      <tr class="tot"><td><b>Attending</b></td>${months.map((ym) => { const rr = sac.roll[ym]; if (!rr) return '<td class="c muted">—</td>'; const n = mem.filter((m) => ['P', 'V'].includes(rr.s[m.id])).length; return `<td class="c"><b>${n}</b></td>`; }).join('')}<td></td></tr></tbody></table></div>
+      <p class="tiny muted">P present · V virtual · E excused · A absent. Attendance counts present and virtual out of the meetings recorded for that student.</p>` : ''}</div>`;
+  const save = () => { sac.roll[cur] = r; Store.save(); };
+  $('#ry', el).onchange = (e) => { UI.rollYear = e.target.value; UI.rollMonth = null; TEN.roll(el); };
+  $$('[data-rm]', el).forEach((b) => b.onclick = () => { UI.rollMonth = b.dataset.rm; TEN.roll(el); });
+  $('#r-date', el).onchange = (e) => { r.date = e.target.value; save(); };
+  $('#r-notes', el).onchange = (e) => { r.notes = e.target.value; save(); };
+  $$('[data-mark]', el).forEach((b) => b.onclick = () => { const [id, k] = b.dataset.mark.split(':'); if (r.s[id] === k) delete r.s[id]; else r.s[id] = k; save(); TEN.roll(el); });
+  $('#r-allp', el).onclick = () => { mem.forEach((m) => { if (!r.s[m.id]) r.s[m.id] = 'P'; }); save(); TEN.roll(el); };
+  $('#r-mail', el).onclick = () => { const miss = mem.filter((m) => ['A', 'E'].includes(r.s[m.id])); Mail.send({ bcc: miss.map((m) => m.email), subject: `What you missed at the ${COUNCIL} meeting`, body: `Hi,\n\nWe missed you at the ${fmtDate(r.date, { month: 'long', day: 'numeric' })} council meeting. Here's what we covered:\n\n${r.notes || '(add a short summary)'}\n\nLet me know if you have questions, and keep going on your legacy project.\n\n${DB().settings.sacSignature}` }); };
+  $('#r-csv', el).onclick = () => download(`student-advisory-council-roll-${start.slice(0, 4)}.csv`, toCSV(mem.map((m) => Object.assign({ Member: m.name, School: m.school }, Object.fromEntries(months.map((ym) => [monthLabel(ym, { month: 'short', year: 'numeric' }), sac.roll[ym]?.s?.[m.id] ? ROLL[sac.roll[ym].s[m.id]][0] : ''])), { Attendance: (rollStats(m, months).pct ?? '') + '' })), ['Member', 'School', ...months.map((ym) => monthLabel(ym, { month: 'short', year: 'numeric' })), 'Attendance']));
+};
+
+/* ---------- Permission slips ---------- */
+TEN.slips = (el) => {
+  const mem = activeMembers().slice().sort((a, b) => a.name.localeCompare(b.name));
+  const miss = mem.filter((m) => !m.slip), noPhoto = mem.filter((m) => m.slip?.photo === 'no');
+  const signed = SAC().slips.slice().reverse();
+  el.innerHTML = `<div class="grid2"><div class="card"><h2>The permission form, signed online</h2><p class="desc">Parents open the link, type their names, sign with a finger, mouse or by typing, choose the photo release option, and get the official 2026 form back as a signed PDF. The signed copy comes to you (and once the backend is on, straight into this list).</p>
+      <div class="row"><a class="btn primary" href="permission.html" target="_blank" rel="noopener">Open the form</a><button class="btn" id="sl-link">Copy link</button><a class="btn" href="forms/parent-permission-2026.pdf" target="_blank" rel="noopener">Blank form (PDF)</a></div>
+      <p class="tiny muted" style="margin-top:10px">Each student's personal link fills in their name and their parent's, so the signed form matches the roster automatically.</p></div>
+    <div class="card"><h2>Photo release</h2><p class="desc">Who can’t be in photos. Pollen reminds you before council events.</p>${noPhoto.length ? noPhoto.map((m) => `<div class="small"><b>${esc(m.name)}</b> · ${esc(m.school)}</div>`).join('') : '<p class="small muted">Everyone with a slip on file allows photos.</p>'}</div></div>
+    <div class="card"><div class="spread"><div><h2>Missing a slip (${miss.length})</h2><p class="desc" style="margin:0">Each email goes to the student’s parent with their own signing link.</p></div>${miss.length ? `<button class="btn primary" id="sl-all">Open ${plural(miss.length, 'draft')}</button>` : ''}</div>
+      ${miss.length ? miss.map((m) => `<div class="item"><div class="body"><b>${esc(m.name)}</b><div class="meta">${esc(m.parentName || 'No parent name')} · ${esc(m.parentEmail || 'no parent email')}</div></div><div class="acts"><button class="btn sm" data-slink="${m.id}">Copy link</button><button class="btn sm primary" data-smail="${m.id}" ${m.parentEmail ? '' : 'disabled'}>Email parent</button></div></div>`).join('') : '<p class="small muted">Every member has a slip on file.</p>'}</div>
+    <div class="card"><h2>Signed online</h2>${signed.length ? signed.map((x) => `<div class="item"><div class="body"><b>${esc(x.child)}</b> · signed by ${esc(x.parent)}<div class="meta">${esc(fmtDate(x.date))} · photos: ${x.photo === 'yes' ? 'yes' : 'no'}${x.matched ? '' : ' · <span style="color:var(--red)">not matched to a member</span>'}</div></div><div class="acts"><button class="btn sm" data-pdf="${x.id}">Signed PDF</button></div></div>`).join('') : '<p class="small muted">None yet. Forms signed in this browser show here now; once the backend is on, every parent’s signature lands here.</p>'}</div>`;
+  const ask = (m) => Mail.send({ to: [m.parentEmail], subject: `Permission form for ${m.name.replace(/ \(sample\)/, '')}: ${COUNCIL}`, body: `Dear ${m.parentName || 'parent or guardian'},\n\n${firstName(m.name)} is a member of the ${DB().settings.sacName}, and we still need your signed parent permission form, including the photo release.\n\nYou can sign it online in about a minute here:\n${permissionUrl(m)}\n\nIf you prefer, print the form, sign it and email it to ${DB().settings.permissionEmail}.\n\nThank you,\n${DB().settings.sacSignature}` });
+  $('#sl-link', el).onclick = () => copyText(permissionUrl());
+  $$('[data-slink]', el).forEach((b) => b.onclick = () => copyText(permissionUrl(SAC().members.find((m) => m.id === b.dataset.slink))));
+  $$('[data-smail]', el).forEach((b) => b.onclick = () => ask(SAC().members.find((m) => m.id === b.dataset.smail)));
+  const all = $('#sl-all', el); if (all) all.onclick = async () => { const list = miss.filter((m) => m.parentEmail); if (list.length > 6 && !(await confirmBox(`This opens ${list.length} drafts, one per parent. Continue?`, 'Open drafts'))) return; for (const m of list) await ask(m); };
+  $$('[data-pdf]', el).forEach((b) => b.onclick = async () => { const x = SAC().slips.find((y) => y.id === b.dataset.pdf); try { const bytes = await PermissionPDF.build(x); download(`Permission form - ${x.child}.pdf`, new Blob([bytes], { type: 'application/pdf' }), 'application/pdf'); } catch (e) { toast('Couldn’t build the PDF here: ' + e.message); } });
+};
 
 TEN.applications = async (el) => {
   if (Graph.connected) { try { const r = await fetch('/api/applications'); if (r.ok) { const j = await r.json(); for (const a of j.applications || []) if (!SAC().applications.some((x) => x.id === a.id)) SAC().applications.push(a); Store.save(); } } catch {} }
@@ -226,7 +279,7 @@ TEN.applications = async (el) => {
     .sort((x, y) => (y.score || 0) - (x.score || 0) || y.submitted.localeCompare(x.submitted));
   const formUrl = DB().settings.publicFormUrl || new URL('apply.html', location.href).href;
   const cnt = (st) => all.filter((a) => a.status === st).length;
-  el.innerHTML = `<div class="card"><div class="spread"><div><h2>The application form</h2><p class="desc">The same 20 questions as the Microsoft Form, plus a permission-form upload and an in-person or virtual choice. Phone numbers, ZIP codes and birthdates are checked, and the Chair question only appears for students who want it.</p></div>
+  el.innerHTML = `<div class="card"><div class="spread"><div><h2>The application form</h2><p class="desc">The same 20 questions as the Microsoft Form, plus an in-person or virtual choice. The thank-you page sends parents to the online permission form. Phone numbers, ZIP codes and birthdates are checked, and the Chair question only appears for students who want it.</p></div>
     <div class="row"><a class="btn primary" href="apply.html" target="_blank" rel="noopener">Open the form</a><button class="btn" id="a-link">Copy link</button><button class="btn" id="a-embed">Copy embed code</button></div></div>
     <div class="row"><label class="btn">Import Microsoft Forms responses (.xlsx or .csv)<input type="file" id="a-imp" accept=".xlsx,.csv" hidden></label><span class="small muted">In Forms: Responses → Open results in Excel, then import that file here. Each response becomes an application (or, if you choose, goes straight onto the roster).</span></div></div>
     <div class="grid4" style="margin-bottom:16px"><div class="stat"><b>${cnt('pending')}</b><span>waiting for a decision</span></div><div class="stat"><b>${cnt('approved')}</b><span>approved</span></div><div class="stat"><b>${cnt('declined')}</b><span>declined</span></div><div class="stat"><b>${all.filter((a) => a.data.leader === 'Yes' && a.status !== 'declined').length}</b><span>want to be Chair or Vice Chair</span></div></div>
@@ -237,13 +290,13 @@ TEN.applications = async (el) => {
       ${list.some((a) => a.status === 'pending') ? `<button class="btn primary" id="a-review">Review one by one</button>` : ''}</div>
     ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Applicant</th><th>School</th><th>Grade</th><th>Attends</th><th>Permission form</th><th>Chair</th><th class="r">Your score</th><th></th></tr></thead><tbody>${list.map((a) => { const d = a.data; return `<tr class="${a.status === 'declined' ? 'off' : ''}"><td><b>${esc(appName(d))}</b><div class="tiny muted">${esc(d.email)} · applied ${esc(fmtDate(a.submitted))}${a.sample ? ' · sample' : ''}${a.imported ? ' · from Microsoft Forms' : ''}</div></td>
       <td>${esc(d.school)}<div class="tiny muted">${esc(d.schoolCity || d.city || '')}</div></td><td>${esc(d.grade)}</td><td>${esc(d.attend === 'Virtually' ? 'Virtually' : d.attend ? 'In person' : '—')}</td>
-      <td>${d.slip ? '<span class="pill ok">Uploaded</span>' : d.slipLater ? '<span class="pill gold">Parent emailing</span>' : '<span class="pill warn">None</span>'}</td><td>${d.leader === 'Yes' ? '<span class="pill solid">Yes</span>' : '<span class="muted">No</span>'}</td>
+      <td>${slipFor(d) ? '<span class="pill ok">Signed online</span>' : d.slip ? '<span class="pill ok">Uploaded</span>' : d.slipLater ? '<span class="pill gold">Parent signing</span>' : '<span class="pill warn">None</span>'}</td><td>${d.leader === 'Yes' ? '<span class="pill solid">Yes</span>' : '<span class="muted">No</span>'}</td>
       <td class="r">${a.score ? '★'.repeat(a.score) : '—'}</td><td><div class="row"><button class="btn sm" data-view="${a.id}">Read</button>${a.status === 'pending' ? `<button class="btn sm primary" data-ok="${a.id}">Approve</button>` : `<span class="pill ${a.status === 'approved' ? 'ok' : 'muted'}">${esc(a.status)}</span>`}</div></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No applications match. They appear here as students submit the form, or import last year’s Microsoft Forms responses.</div>'}`;
   const set = (k, v) => { F[k] = v; TEN.applications(el); };
   $('#af-s', el).onchange = (e) => set('status', e.target.value); $('#af-g', el).onchange = (e) => set('grade', e.target.value); $('#af-l', el).onchange = (e) => set('leader', e.target.value);
   $('#af-q', el).onchange = (e) => set('q', e.target.value);
   $('#a-link', el).onclick = () => copyText(formUrl);
-  $('#a-embed', el).onclick = () => copyText(`<iframe src="${formUrl}?embed=1" title="AG Student Advisory Council application" style="width:100%;min-height:2200px;border:0"></iframe>`);
+  $('#a-embed', el).onclick = () => copyText(`<iframe src="${formUrl}?embed=1" title="Student Advisory Council application" style="width:100%;min-height:2200px;border:0"></iframe>`);
   $('#a-imp', el).onchange = (e) => importForms(e.target.files[0]);
   $$('[data-view]', el).forEach((b) => b.onclick = () => readApp(list.map((a) => a.id), b.dataset.view));
   $$('[data-ok]', el).forEach((b) => b.onclick = () => approveApp(b.dataset.ok));
@@ -260,7 +313,7 @@ function readApp(ids, id) {
     <div><div class="card tight flat"><b>${esc(d.school)}</b><div class="small">${esc(d.grade)} · ${esc(d.schoolCity || '')}</div><div class="small">${age != null ? `Age ${age}` : ''}${d.birthdate ? ` · born ${esc(fmtDate(d.birthdate, { month: 'short', day: 'numeric', year: 'numeric' }))}` : ''}</div>
       <div class="small">${esc(d.street || '')}${d.city ? `, ${esc(d.city)}` : ''} ${esc(d.zip || '')}</div><div class="small">${esc(d.email)} · ${esc(d.phone || '')}</div>
       <hr style="margin:10px 0"><div class="small"><b>Parent:</b> ${esc(d.parentName || '')}<br>${esc(d.parentEmail || '')} · ${esc(d.parentPhone || '')}</div>
-      <div class="small" style="margin-top:6px"><b>Permission form:</b> ${d.slip ? `uploaded (${esc(d.slip.name)})` : d.slipLater ? 'parent will email it' : 'not yet'}</div><div class="small"><b>Attends:</b> ${esc(d.attend || '—')} · <b>Chair interest:</b> ${esc(d.leader || '—')}</div></div>
+      <div class="small" style="margin-top:6px"><b>Permission form:</b> ${slipFor(d) ? `signed online ${esc(fmtDate(slipFor(d).date))}` : d.slip ? `uploaded (${esc(d.slip.name)})` : d.slipLater ? 'parent will sign online or email it' : 'not yet'}</div><div class="small"><b>Attends:</b> ${esc(d.attend || '—')} · <b>Chair interest:</b> ${esc(d.leader || '—')}</div></div>
       <div class="field"><div class="flabel">Your score</div><div class="seg" id="ra-score">${[1, 2, 3, 4, 5].map((n) => `<button data-s="${n}" class="${a.score === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <div class="field"><label for="ra-note">Private note</label><textarea id="ra-note" style="min-height:80px">${esc(a.note || '')}</textarea></div>
       <p class="tiny muted">Keys: 1–5 score · A approve · D decline · → next · ← back</p></div></div>`,
@@ -320,54 +373,80 @@ async function importForms(file) {
     Store.save(); md.close(); toast(`Imported ${plural(n, 'response')}${skip ? `, skipped ${skip} already here` : ''}`); render();
   };
 }
+const slipFor = (d) => SAC().slips.find((x) => (x.email && d.parentEmail && x.email.toLowerCase() === d.parentEmail.toLowerCase()) || x.child.toLowerCase() === appName(d).toLowerCase() || x.child.toLowerCase() === `${d.firstName} ${d.lastName}`.toLowerCase());
 function approveApp(id, keepOpen = false, quiet = false) {
   const a = SAC().applications.find((x) => x.id === id), d = a.data;
   if (memberBy(d.email)) { a.status = 'approved'; Store.save(); if (!keepOpen) render(); return; }
   const m = { id: 'm-' + uid(), name: appName(d), email: d.email, phone: d.phone, birthdate: d.birthdate, street: d.street, city: d.city, zip: d.zip, school: d.school, schoolCity: d.schoolCity, district: d.district || '', grade: d.grade,
     parentName: d.parentName, parentEmail: d.parentEmail, parentPhone: d.parentPhone, attend: d.attend || '', leader: d.leader === 'Yes', role: '', answers: Object.fromEntries(ESSAYS.concat('heard').map((k) => [k, d[k] || ''])),
-    slip: d.slip ? { name: d.slip.name, date: a.submitted } : null, joined: today(), attendance: {}, sample: a.sample, appId: a.id };
+    slip: d.slip ? { name: d.slip.name, date: a.submitted, method: 'upload' } : null, joined: today(), sample: a.sample, appId: a.id };
+  const signed = slipFor(d); if (signed && !m.slip) m.slip = { name: 'Signed online', date: signed.date, method: 'digital', photo: signed.photo, sigId: signed.id };
   SAC().members.push(m); a.status = 'approved'; Store.save();
   if (quiet) return;
   const s = DB().settings;
-  Mail.send({ to: [d.email], cc: [d.parentEmail].filter(Boolean), subject: `Welcome to the ${s.sacName}`, body: `Hi ${d.firstName},\n\nCongratulations! You've been accepted to the ${s.sacName}. We're excited to have you.\n\nWe meet for an hour once a month on a Wednesday at the Utah State Capitol${d.attend === 'Virtually' ? ', and you can join virtually' : ''}. You'll get the details for each meeting a week before and the morning of.\n\n${m.slip ? 'We have your signed permission form on file, thank you.' : `Before your first meeting, your parent or guardian needs to sign the permission form (${s.permissionFormUrl || PERMISSION_FORM_URL}) and email it to ${s.myEmail || 'me'}.`}\n\nWelcome aboard,\n${s.sacSignature}` });
+  Mail.send({ to: [d.email], cc: [d.parentEmail].filter(Boolean), subject: `Welcome to the ${s.sacName}`, body: `Hi ${d.firstName},\n\nCongratulations! You've been accepted to the ${s.sacName}. We're excited to have you.\n\nWe meet for an hour once a month on a Wednesday at the Utah State Capitol${d.attend === 'Virtually' ? ', and you can join virtually' : ''}. You'll get the details for each meeting a week before and the morning of.\n\n${m.slip ? 'We have your signed permission form on file, thank you.' : `Before your first meeting, your parent or guardian needs to sign the permission form. It takes a minute online:\n${permissionUrl(m)}`}\n\nWelcome aboard,\n${s.sacSignature}` });
   if (!keepOpen) render();
 }
-
-TEN.excusals = async (el) => {
-  const xs = SAC().excusals.slice().sort((a, b) => (a.status === 'new' ? -1 : 1) - (b.status === 'new' ? -1 : 1) || b.date.localeCompare(a.date));
-  el.innerHTML = `<p class="lede">Emails from council members asking to be excused. Apis matches the sender to the roster, ties the request to the next meeting, and suggests a reason. You decide, and the reply drafts itself.</p>
-    ${xs.length ? `<div class="card">${xs.map((x) => { const m = SAC().members.find((y) => y.id === x.memberId) || { name: 'Unknown sender' }; return `<div class="item"><div class="body"><b>${esc(m.name)}</b> <span class="pill ${x.reason === 'Not stated' ? 'warn' : 'gold'}">${esc(x.reason)}</span> ${x.status === 'excused' ? '<span class="pill ok">Excused</span>' : x.status === 'unexcused' ? '<span class="pill warn">Not excused</span>' : ''}
-      <div class="meta">${esc(x.subject)} · emailed ${esc(fmtDate(x.date))} · for the ${x.meeting ? esc(fmtDate(x.meeting)) : 'next'} meeting${x.sample ? ' · sample email' : ''}</div><div class="quote">${esc(x.body)}</div></div>
-      <div class="acts">${x.status === 'new' ? `<button class="btn sm primary" data-ex="${x.id}:excused">Excuse</button><button class="btn sm" data-ex="${x.id}:unexcused">Don’t excuse</button>` : `<button class="btn sm" data-ex="${x.id}:new">Undo</button>`}</div></div>`; }).join('')}</div>` : `<div class="empty">No excusal emails yet. Press <b>Check Outlook</b>.</div>`}`;
-  $$('[data-ex]', el).forEach((b) => b.onclick = () => {
-    const [id, st] = b.dataset.ex.split(':'); const x = SAC().excusals.find((y) => y.id === id); const m = SAC().members.find((y) => y.id === x.memberId);
-    x.status = st;
-    if (m && x.meeting) { m.attendance = m.attendance || {}; if (st === 'new') delete m.attendance[x.meeting]; else m.attendance[x.meeting] = st; }
-    Store.save();
-    if (st !== 'new' && m) Mail.send({ to: [m.email], subject: 'RE: ' + x.subject, body: st === 'excused' ? `Hi ${m.name.split(' ')[0]},\n\nThanks for letting me know. You're excused from the ${fmtDate(x.meeting, { month: 'long', day: 'numeric' })} meeting. I'll send the notes afterward.\n\n${DB().settings.sacSignature}` : `Hi ${m.name.split(' ')[0]},\n\nThanks for letting me know. Under council policy this absence isn't excused${x.reason === 'Not stated' ? ' because a reason wasn’t given; reply with the reason and I’ll take another look' : ''}.\n\n${DB().settings.sacSignature}` });
-    render();
-  });
-};
 
 TEN.projects = (el) => {
   const sac = SAC(), done = new Set(sac.projects.flatMap((p) => p.members));
   const missing = activeMembers().filter((m) => !done.has(m.id));
   el.innerHTML = `<div class="spread" style="margin-bottom:14px"><p class="lede" style="margin:0">Proposals emailed to you, as text or an attachment, become tiles. Apis drafts comments from your past grading and the rubric; you edit and send.</p>
-    <div class="row"><button class="btn" id="p-graded">Past graded proposals (${sac.graded.length})</button><button class="btn ${missing.length ? 'primary' : ''}" id="p-remind" ${missing.length ? '' : 'disabled'}>Remind ${missing.length} who haven’t sent one</button></div></div>
+    <div class="row"><button class="btn" id="p-graded">Past graded proposals (${sac.graded.length})</button><button class="btn" id="p-upd" ${sac.projects.length ? '' : 'disabled'}>Ask every project for an update</button><button class="btn ${missing.length ? 'primary' : ''}" id="p-remind" ${missing.length ? '' : 'disabled'}>Remind ${missing.length} who haven’t sent one</button></div></div>
     ${sac.projects.length ? `<div class="tiles">${sac.projects.map((p) => `<div class="ptile ${p.status}"><div class="spread"><span class="pill ${p.status === 'sent' ? 'ok' : p.status === 'drafted' ? '' : 'gold'}">${p.status === 'sent' ? 'Feedback sent' : p.status === 'drafted' ? 'Draft saved' : 'New'}</span><span class="tiny muted">${esc(fmtDate(p.received))}</span></div>
       <h3>${esc(projTitle(p))}</h3><div class="who">${p.members.map((id) => { const m = sac.members.find((x) => x.id === id); return m ? `<b>${esc(m.name)}</b> <span class="tiny muted">${esc(m.email)}</span>` : ''; }).join('<br>') || esc(p.from)}</div>
       ${p.attachment ? `<div class="tiny">Attachment: ${esc(p.attachment)}</div>` : ''}<div class="snippet">${esc(p.text)}</div>
-      <div class="row" style="margin-top:auto"><button class="btn sm primary" data-rev="${p.id}">${p.status === 'sent' ? 'View' : 'Review and comment'}</button>${p.grade ? `<span class="pill solid">${esc(p.grade)}</span>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No proposals yet. Press <b>Check Outlook</b>.</div>'}
+      <div class="row" style="margin-top:auto"><button class="btn sm primary" data-rev="${p.id}">${p.status === 'sent' ? 'View' : 'Review and comment'}</button><button class="btn sm" data-upd="${p.id}">Ask for an update</button>${p.grade ? `<span class="pill solid">${esc(p.grade)}</span>` : ''}</div>${p.askedAt ? `<div class="tiny muted">Update asked ${esc(fmtDate(p.askedAt))}</div>` : ''}</div>`).join('')}</div>` : '<div class="empty">No proposals yet. Press <b>Check Outlook</b>.</div>'}
     ${missing.length ? `<div class="card" style="margin-top:22px"><h2>Haven’t sent a legacy project (${missing.length})</h2><p class="small">${missing.map((m) => esc(m.name)).join(', ')}</p></div>` : ''}`;
   $$('[data-rev]', el).forEach((b) => b.onclick = () => review(b.dataset.rev));
-  $('#p-remind', el).onclick = () => Mail.send({ bcc: missing.map((m) => m.email), subject: `${DB().settings.sacShort}: legacy project proposal reminder`, body: `Hi everyone,\n\nA friendly reminder to send me your legacy project proposal. A few paragraphs is plenty: the problem you want to work on, who it helps, any partners, how you'll measure success, and a rough timeline. You can reply with text or attach a document. Working with a partner? Include their name and email.\n\nThanks,\n${DB().settings.sacSignature}` });
+  $$('[data-upd]', el).forEach((b) => b.onclick = () => updateEmails([b.dataset.upd]));
+  $('#p-upd', el).onclick = () => updateEmails(sac.projects.map((p) => p.id));
+  $('#p-remind', el).onclick = () => Mail.send({ bcc: missing.map((m) => m.email), subject: `${COUNCIL}: legacy project proposal reminder`, body: `Hi everyone,\n\nA friendly reminder to send me your legacy project proposal. A few paragraphs is plenty: the problem you want to work on, who it helps, any partners, how you'll measure success, and a rough timeline. You can reply with text or attach a document. Working with a partner? Include their name and email.\n\nThanks,\n${DB().settings.sacSignature}` });
   $('#p-graded', el).onclick = gradedManager;
 };
 const projTitle = (p) => {
+  if (p.title) return p.title;
   const t = p.text.match(/(?:title|project)\s*:\s*(.+)/i)?.[1]?.replace(/[.\s]+$/, '');
   const s = p.subject.replace(/^(re:|fw:|fwd:)\s*/i, '').replace(/\b(my|our)?\s*legacy\s*project( proposal)?[:\s-]*/i, '').trim();
   return (t || (s.length > 3 ? s : `Legacy project from ${projectNames(p).split(' ')[0]}`)).slice(0, 80);
 };
+/* A personal check-in for each project: names the students and their project, asks how it's going and how to help. */
+const UPDATE_TEMPLATE = `Hi {names},
+
+I wanted to check in on your legacy project, {project}. How is it going?
+
+A few quick questions:
+• What have you gotten done so far?
+• What's next, and when?
+• Is anything getting in the way?
+
+Most of all, what can I do to help? I can connect you with someone in the Attorney General's office, help find a room or materials, look over a handout or slides, or talk it through before our next meeting.
+
+Thanks for the work you're putting into this.
+
+{signature}`;
+function updateEmail(p) {
+  const s = DB().settings;
+  const mem = p.members.map((id) => SAC().members.find((m) => m.id === id)).filter(Boolean);
+  const full = mem.map((m) => m.name.replace(/ \(sample\)/, ''));
+  const first = full.map(firstName);
+  const body = (s.updateTemplate || UPDATE_TEMPLATE).replace(/\{names\}/g, joinNames(first) || 'there').replace(/\{fullnames\}/g, joinNames(full)).replace(/\{project\}/g, `“${projTitle(p)}”`).replace(/\{signature\}/g, s.sacSignature);
+  return { to: mem.map((m) => m.email), subject: `Checking in: ${projTitle(p)} (${joinNames(full) || p.fromName || 'your legacy project'})`, body };
+}
+function updateEmails(ids) {
+  const s = DB().settings;
+  const list = ids.map((id) => SAC().projects.find((p) => p.id === id)).filter(Boolean);
+  const draw = () => list.map((p) => { const e = updateEmail(p); return `<div class="item"><div class="body"><b>${esc(projTitle(p))}</b><div class="meta">To ${esc(e.to.join(', ') || p.from)}${p.askedAt ? ` · last asked ${esc(fmtDate(p.askedAt))}` : ''}</div><div class="quote" style="max-height:120px;overflow:auto">${esc(e.body.split('\n').slice(0, 3).join('\n'))}…</div></div><div class="acts"><button class="btn sm" data-pv="${p.id}">Preview</button><button class="btn sm primary" data-go="${p.id}">${Mail.label()}</button></div></div>`; }).join('');
+  const md = modal({ title: list.length > 1 ? `Ask ${list.length} projects for an update` : 'Ask for an update', wide: true, body: `<p class="desc">Each project gets its own email, to everyone on it, with their names and project title.</p><details class="card tight flat"><summary><b>Edit the message</b> <span class="small muted">({names}, {fullnames}, {project}, {signature} fill in)</span></summary><textarea id="up-t" style="min-height:260px;margin-top:8px">${esc(s.updateTemplate || UPDATE_TEMPLATE)}</textarea><div class="row"><button class="btn sm" id="up-save">Save message</button><button class="btn sm" id="up-reset">Back to the original</button></div></details><div id="up-list">${draw()}</div>`, foot: `${list.length > 1 ? `<button class="btn primary" data-all>${Graph.connected ? 'Send all' : `Open all ${list.length} drafts`}</button>` : ''}<button class="btn" data-x>Close</button>` });
+  const wire = () => {
+    $$('[data-pv]', md.el).forEach((b) => b.onclick = () => { const e = updateEmail(list.find((p) => p.id === b.dataset.pv)); modal({ title: 'Preview', body: dmail(s.myName, e.to.join(', '), e.subject, `<div style="white-space:pre-wrap">${esc(e.body)}</div>`) }); });
+    $$('[data-go]', md.el).forEach((b) => b.onclick = async () => { const p = list.find((x) => x.id === b.dataset.go); const e = updateEmail(p); await Mail.send({ to: e.to.length ? e.to : [p.from], subject: e.subject, body: e.body }); p.askedAt = today(); Store.save(); $('#up-list', md.el).innerHTML = draw(); wire(); });
+  };
+  wire();
+  $('#up-save', md.el).onclick = () => { s.updateTemplate = $('#up-t', md.el).value; Store.save(); $('#up-list', md.el).innerHTML = draw(); wire(); toast('Message saved'); };
+  $('#up-reset', md.el).onclick = () => { s.updateTemplate = ''; $('#up-t', md.el).value = UPDATE_TEMPLATE; Store.save(); $('#up-list', md.el).innerHTML = draw(); wire(); };
+  const all = $('[data-all]', md.el); if (all) all.onclick = async () => { for (const p of list) { const e = updateEmail(p); await Mail.send({ to: e.to.length ? e.to : [p.from], subject: e.subject, body: e.body }); p.askedAt = today(); } Store.save(); md.close(); render(); };
+}
 function review(id) {
   const p = SAC().projects.find((x) => x.id === id);
   const s = suggestFeedback(p);
@@ -375,11 +454,11 @@ function review(id) {
   const to = p.members.map((mid) => SAC().members.find((m) => m.id === mid)?.email).filter(Boolean);
   const md = modal({ title: projTitle(p), wide: true, body: `<div class="grid2"><div><h4>Proposal from ${esc(projectNames(p))}</h4>${p.attachment ? `<p class="tiny">From the attachment ${esc(p.attachment)}</p>` : ''}<div class="quote" style="max-height:340px;overflow:auto">${esc(p.text)}</div>
       <div class="ai"><b>Rubric check.</b> Has: ${esc(s.hits.join(', ') || 'none yet')}. Missing: ${esc(s.miss.join(', ') || 'nothing')}. Suggested grade: <b>${esc(s.grade)}</b>.${s.similar ? `<br><b>Closest past proposal:</b> “${esc(s.similar.title)}” (${esc(s.similar.grade)}). You wrote: <i>${esc(s.similar.comments)}</i>` : ''}</div></div>
-    <div><div class="field"><label for="rv-c">Comments to send (edit freely)</label><textarea id="rv-c" style="min-height:330px">${esc(p.comments)}</textarea></div>
+    <div><div class="field"><label for="rv-t">Project title</label><input id="rv-t" value="${esc(projTitle(p))}"></div><div class="field"><label for="rv-c">Comments to send (edit freely)</label><textarea id="rv-c" style="min-height:330px">${esc(p.comments)}</textarea></div>
       <div class="row"><div class="field" style="width:180px"><label for="rv-g">Grade</label><select id="rv-g">${['', 'A', 'B', 'C', 'Needs revision'].map((g) => `<option ${g === (p.grade || s.grade) ? 'selected' : ''}>${g}</option>`).join('')}</select></div><button class="btn sm" id="rv-re">Re-draft</button><button class="btn sm" id="rv-ai">Copy prompt for Claude</button></div>
       <p class="tiny muted">Sends to ${esc(to.join(', ') || p.from)}.</p></div></div>`,
     foot: `<button class="btn primary" data-send>${Mail.label()}</button><button class="btn" data-draft>Save draft</button><label class="check" style="margin-left:8px"><input type="checkbox" id="rv-ex" checked> Save as a graded example after sending</label><button class="btn" data-x style="margin-left:auto">Close</button>` });
-  const keep = () => { p.comments = $('#rv-c', md.el).value; p.grade = $('#rv-g', md.el).value; };
+  const keep = () => { p.comments = $('#rv-c', md.el).value; p.grade = $('#rv-g', md.el).value; const t = $('#rv-t', md.el).value.trim(); if (t) p.title = t; };
   $('#rv-re', md.el).onclick = () => { $('#rv-c', md.el).value = suggestFeedback(p).text; };
   $('#rv-ai', md.el).onclick = () => copyText(claudePrompt(p));
   $('[data-draft]', md.el).onclick = () => { keep(); p.status = p.status === 'sent' ? 'sent' : 'drafted'; Store.save(); md.close(); render(); };
@@ -406,24 +485,17 @@ TEN.meetings = async (el) => {
   const meets = await sacMeetings(addDays(today(), -45), addDays(today(), 120));
   const up = meets.filter((m) => m.date >= today()), past = meets.filter((m) => m.date < today());
   const mem = activeMembers();
-  el.innerHTML = `<p class="lede">Council meetings come from your Outlook calendar (any event with “Student Advisory Council” or “AGSAC” in the title). Each one gets a reminder a week before and the morning of, BCC’d to every active member${Graph.connected ? '' : '. Until Outlook is connected, each reminder opens as a draft for you to send'}.</p>
-  ${up.length ? up.map((ev) => `<div class="card"><div class="spread"><div><h3 style="margin:0">${esc(fmtLong(ev.date))}</h3><div class="small">${esc(fmtTime(ev.start))}–${esc(fmtTime(ev.end))} · ${esc(ev.location)}${ev.sample ? ' · <span class="muted">sample event</span>' : ''}</div></div><button class="btn sm" data-att="${ev.id}">Attendance</button></div>
+  el.innerHTML = `<p class="lede">Council meetings come from your Outlook calendar (any event with “Student Advisory Council” in the title). Each one gets a reminder a week before and the morning of, BCC’d to every active member${Graph.connected ? '' : '. Until Outlook is connected, each reminder opens as a draft for you to send'}.</p>
+  ${up.length ? up.map((ev) => `<div class="card"><div class="spread"><div><h3 style="margin:0">${esc(fmtLong(ev.date))}</h3><div class="small">${esc(fmtTime(ev.start))}–${esc(fmtTime(ev.end))} · ${esc(ev.location)}${ev.sample ? ' · <span class="muted">sample event</span>' : ''}</div></div><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button></div>
     <div class="tablewrap" style="margin-top:12px"><table class="t"><thead><tr><th>Reminder</th><th>Goes out</th><th>Status</th><th></th></tr></thead><tbody>
     ${['week', 'day'].map((k) => `<tr><td>${k === 'week' ? 'One week before' : 'Morning of'}</td><td>${esc(fmtDate(k === 'week' ? addDays(ev.date, -7) : ev.date))}</td><td>${reminderState(ev, k)}</td><td><button class="btn sm" data-prev="${ev.id}:${k}">Preview</button> <button class="btn sm primary" data-send="${ev.id}:${k}" ${mem.length ? '' : 'disabled'}>${Graph.connected ? 'Send now' : 'Open draft'}</button></td></tr>`).join('')}
     </tbody></table></div></div>`).join('') : '<div class="empty">No upcoming council meetings on your calendar.</div>'}
-  ${past.length ? `<div class="card"><h2>Past meetings</h2>${past.map((ev) => `<div class="item"><div class="body">${esc(fmtLong(ev.date))}<div class="meta">${esc(ev.location)}</div></div><button class="btn sm" data-att="${ev.id}">Attendance</button></div>`).join('')}</div>` : ''}`;
+  ${past.length ? `<div class="card"><h2>Past meetings</h2>${past.map((ev) => `<div class="item"><div class="body">${esc(fmtLong(ev.date))}<div class="meta">${esc(ev.location)}</div></div><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button></div>`).join('')}</div>` : ''}`;
   const find = (id) => meets.find((m) => m.id === id);
   $$('[data-prev]', el).forEach((b) => b.onclick = () => { const [id, k] = b.dataset.prev.split(':'); const e = meetingEmail(find(id), k); modal({ title: 'Reminder preview', body: dmail(DB().settings.myName, `BCC: ${mem.length} members`, e.subject, `<div style="white-space:pre-wrap">${esc(e.body)}</div>`) }); });
   $$('[data-send]', el).forEach((b) => b.onclick = async () => { const [id, k] = b.dataset.send.split(':'); const ev = find(id); const e = meetingEmail(ev, k); await Mail.send({ bcc: mem.map((m) => m.email), ...e }); SAC().sentReminders[ev.id + ':' + k] = today(); Store.save(); render(); });
-  $$('[data-att]', el).forEach((b) => b.onclick = () => attendance(find(b.dataset.att)));
+  $$('[data-roll]', el).forEach((b) => b.onclick = () => { UI.rollMonth = b.dataset.roll; UI.rollYear = schoolYearStart(b.dataset.roll + '-01'); go('teneral-roll'); });
 };
-function attendance(ev) {
-  const mem = activeMembers();
-  const md = modal({ title: `Attendance · ${fmtDate(ev.date)}`, body: mem.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Member</th><th>Status</th></tr></thead><tbody>${mem.map((m) => { const v = (m.attendance || {})[ev.date] || ''; return `<tr><td>${esc(m.name)}</td><td><select data-m="${m.id}">${[['', '—'], ['present', 'Present'], ['excused', 'Excused'], ['unexcused', 'Absent, not excused']].map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No members.</div>', foot: `<button class="btn primary" data-save>Save</button><button class="btn" data-allp>Mark the rest present</button>` });
-  $('[data-allp]', md.el).onclick = () => $$('select[data-m]', md.el).forEach((s) => { if (!s.value) s.value = 'present'; });
-  $('[data-save]', md.el).onclick = () => { $$('select[data-m]', md.el).forEach((s) => { const m = mem.find((x) => x.id === s.dataset.m); m.attendance = m.attendance || {}; if (s.value) m.attendance[ev.date] = s.value; else delete m.attendance[ev.date]; }); Store.save(); md.close(); toast('Attendance saved'); };
-}
-
 TEN.outreach = (el) => {
   const sch = SAC().schools, s = DB().settings;
   const q = (UI.oq || '').toLowerCase();
@@ -444,7 +516,7 @@ TEN.outreach = (el) => {
   $$('[data-sem]', el).forEach((i) => i.onchange = () => { sch.find((x) => x.id === i.dataset.sem).email = i.value.trim(); Store.save(); });
   $('#o-send', el).onclick = async () => { const batch = withMail.slice(0, 50); await Mail.send({ to: [s.myEmail].filter(Boolean), bcc: batch.map((x) => x.email), subject: $('#o-subj', el).value, body: $('#o-text', el).value }); batch.forEach((x) => x.sentAt = today()); Store.save(); render(); };
   $('#o-add', el).onclick = () => { sch.push({ id: 's-' + uid(), name: 'New school', district: '', city: '', email: '' }); Store.save(); render(); };
-  $('#o-exp', el).onclick = () => download('agsac-schools.csv', toCSV(sch, ['name', 'district', 'city', 'email', 'sentAt']));
+  $('#o-exp', el).onclick = () => download('student-advisory-council-schools.csv', toCSV(sch, ['name', 'district', 'city', 'email', 'sentAt']));
   $('#o-csv', el).onchange = async (e) => {
     const rows = parseCSV(await e.target.files[0].text()); let n = 0;
     const col = (r, ...ks) => { for (const k of Object.keys(r)) if (ks.some((x) => k.toLowerCase().includes(x))) return r[k]; return ''; };
@@ -461,17 +533,18 @@ TEN.outreach = (el) => {
 
 DEMOS.teneral = {
   title: 'Teneral',
-  load() { const s = sampleSac(); Object.assign(SAC(), { members: s.members, applications: s.applications, graded: s.graded, schools: s.schools, excusals: [], projects: [], seenMail: [], sentReminders: {} }); DB().sample.inbox = s.inbox; setTimeout(() => scanInbox().then(render), 0); },
+  load() { const s = sampleSac(); Object.assign(SAC(), { members: s.members, applications: s.applications, graded: s.graded, schools: s.schools, roll: s.roll, projects: [], seenMail: [], sentReminders: {} }); DB().sample.inbox = s.inbox; setTimeout(() => scanInbox().then(render), 0); },
   steps: () => {
     const s = sampleSac(), meet = nextSacMeeting(today());
     return [
-      ['Students apply on the website', 'Student', `<p>In August, students fill out the council application on Apis's own public page (no Microsoft Form needed) and upload their signed parent permission slip.</p><div class="card tight"><b>Grace Okafor</b> · Hillcrest High School · grade 10 <span class="pill warn">No slip yet</span></div>`],
-      ['You approve; they get a profile', 'You', `<p>Approving creates the member's profile with their school, parent contact and slip status, and opens a welcome email (CC'd to the parent) that asks for the slip if it's missing.</p>`],
-      ['Excusals are read from Outlook', 'Apis + Outlook', `<p><b>Check Outlook</b> finds emails from members asking to miss a meeting, matches the sender to the roster, ties it to the next meeting and suggests a reason.</p>${dmail(s.members[1].name, 'you', s.inbox[0].subject, `<div style="white-space:pre-wrap">${esc(s.inbox[0].body)}</div>`)}<div class="ai"><b>Apis:</b> Noah Castillo · School activity · for the ${esc(fmtDate(meet))} meeting. <span class="btn sm primary">Excuse</span></div>`],
+      ['Students apply on the website', 'Student', `<p>In August, students fill out the council application on Apis's own public page (no Microsoft Form needed). The thank-you page sends their parent straight to the online permission form.</p><div class="card tight"><b>Grace Okafor</b> · Hillcrest High School · Senior <span class="pill warn">No slip yet</span></div>`],
+      ['Parents sign online', 'Parent', `<p>The permission form is the official 2026 form. Parents type their names, sign with a finger or mouse (or type their name), pick the photo release option, and get the signed PDF. Apis matches it to the student and marks the photo choice on the roster.</p><div class="card tight"><b>Emma Larsen</b> <span class="pill ok">Signed online</span> <span class="pill ok">Photos OK</span></div>`],
+      ['You approve; they get a profile', 'You', `<p>Approving creates the member's profile with their school, parent contact and slip status, and opens a welcome email (CC'd to the parent) with the signing link if the slip is still missing.</p>`],
+      ['Roll, once a month', 'You', `<p>On the <b>Roll</b> tab, tap Present, Virtual, Excused or Absent for each student at the monthly meeting. The year-at-a-glance grid shows every month and each student's attendance rate.</p>`],
       ['Legacy projects become tiles', 'Apis + Outlook', `<p>Proposals sent as email text or as an attachment become tiles with each student's name and email (a partner named in the email is added to the tile).</p><div class="ptile new" style="max-width:420px"><h3>Know Your Rights Before You Drive</h3><div class="who"><b>Mia Patel</b><br><b>Lucas Fernandez</b></div><div class="tiny">Attachment: Patel-Fernandez Legacy Proposal.docx</div></div>`],
-      ['Suggested comments in your voice', 'Apis', `<p>Apis checks the proposal against a rubric (problem, audience, partner, measurable goal, timeline, link to the AG's work, what lasts) and quotes your comments on the most similar past proposal. You edit, pick a grade and send. With an AI service connected, the same inputs produce a full draft.</p><div class="ai"><b>Closest past proposal:</b> “Social media awareness posts (2025)” (C). <i>Good topic, but this needs more shape...</i></div>`],
-      ['Remind the stragglers', 'You', `<p>The page lists who hasn't sent a proposal. One button BCCs them a reminder.</p>`],
-      ['Meeting reminders, on time', 'Apis + Outlook calendar', `<p>Your next council meeting comes from your calendar. Apis sends the reminder a week before and the morning of to every active member.</p>${dmail(DB().settings.myName, 'BCC: all members', meetingEmail({ date: meet, start: '16:00', end: '17:30', location: 'Utah State Capitol, Senate Building Room 210' }, 'week').subject, 'Hi everyone, our next council meeting is one week from today...')}`],
+      ['A personal check-in for every project', 'You', `<p><b>Ask every project for an update</b> writes one email per project, to everyone on it, by name and project title, asking how it's going and what you can do to help.</p>${dmail(DB().settings.myName, 'mia.patel@…; lucas.fernandez@…', 'Checking in: Know Your Rights Before You Drive (Mia Patel and Lucas Fernandez)', 'Hi Mia and Lucas,<br><br>I wanted to check in on your legacy project, “Know Your Rights Before You Drive.” How is it going?…<br><br>Most of all, what can I do to help?')}`],
+      ['Suggested comments in your voice', 'Apis', `<p>Apis checks each proposal against a rubric and quotes your comments on the most similar past proposal. You edit, pick a grade and send.</p>`],
+      ['Meeting reminders, on time', 'Apis + Outlook calendar', `<p>Your next council meeting comes from your calendar. Apis sends the reminder a week before and the morning of to every active member.</p>${dmail(DB().settings.myName, 'BCC: all members', meetingEmail({ date: meet, start: '16:30', end: '17:30', location: 'Utah State Capitol, Capitol Boardroom' }, 'week').subject, 'Hi everyone, our next council meeting is one week from today...')}`],
       ['Recruit statewide', 'You', `<p>Import the state's school directory and send the recruiting advertisement to every high school's counseling office, 50 at a time, tracking who has been contacted.</p>`],
     ];
   },

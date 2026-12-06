@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Student Advisory Council application</title>
+<link rel="icon" type="image/svg+xml" href="brand/apis-icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/apis.css">
@@ -33,12 +34,12 @@
 <script>
 {
   if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
-  document.getElementById('mk').innerHTML = LOGO.teneral(48);
+  document.getElementById('mk').innerHTML = markTile('teneral', 50);
   document.getElementById('introText').textContent = FORM_INTRO;
   const f = document.getElementById('f');
   const fld = (x) => {
     const req = x.req ? ' <span class="req">*</span>' : '';
-    const hint = x.hint ? `<div class="hint">${esc(x.hint)}${x.slipLink ? ` <a href="${PERMISSION_FORM_URL}" target="_blank" rel="noopener">Download the permission form</a>.` : ''}</div>` : '';
+    const hint = x.hint ? `<div class="hint">${esc(x.hint)}${x.slipLink ? ` Or <a href="forms/parent-permission-2026.pdf" target="_blank" rel="noopener">print the blank form</a>.` : ''}</div>` : '';
     const wrap = (inner, full) => `<div class="field ${x.half && !full ? '' : 'full'}" data-wrap="${x.id}" ${x.showIf ? 'hidden' : ''}>${inner}<div class="err" data-err="${x.id}"></div></div>`;
     if (x.type === 'radio') return wrap(`<fieldset style="border:0;padding:0;margin:0"><legend class="flabel">${esc(x.label)}${req}</legend><div class="row">${x.options.map((o) => `<label class="check" style="margin-right:14px"><input type="radio" name="${x.id}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}</div></fieldset>`, true);
     if (x.type === 'agree') return wrap(`<label class="check"><input type="checkbox" id="f-${x.id}"> <span>${esc(x.label)}${req}</span></label>`, true);
@@ -78,7 +79,7 @@
     }
     if (data.email && data.parentEmail && data.email.toLowerCase() === data.parentEmail.toLowerCase()) err('parentEmail', 'Use your parent or guardian’s own email, not yours.');
     const slip = f.querySelector('#f-slip').files[0];
-    if (!slip && !data.slipLater) err('slip', 'Upload the signed permission form, or tick the box below if your parent will email it.');
+    if (!slip && !data.slipLater) err('slip', 'Upload the signed form, or tick the box below so your parent can sign online.');
     if (slip && slip.size > 10 * 1024 * 1024) err('slip', 'Please upload a file under 10 MB.');
     if (bad) { (f.querySelector('#f-' + bad) || f.querySelector(`[name=${bad}]`))?.focus(); return; }
     data.school = cleanSchool(data.school);
@@ -88,7 +89,7 @@
     if (msg) { document.getElementById('st').textContent = msg; return; }
     if (!ok) { Store.load(); DB().sac.applications.push({ id: 'a-' + uid(), submitted: today(), status: 'pending', local: true, data }); Store.save(); } // demo: no backend yet
     document.getElementById('intro').remove();
-    f.outerHTML = `<div class="card done"><h2 class="serif" style="font-size:28px">Thank you, ${esc(data.firstName)}.</h2><p>Your application was received. We’ll email you at <b>${esc(data.email)}</b> after applications close.${slip ? '' : ' Please remember to have your parent or guardian email the signed permission form to abhill@agutah.gov.'}</p></div>`;
+    f.outerHTML = `<div class="card done"><h2 class="serif" style="font-size:28px">Thank you, ${esc(data.firstName)}.</h2><p>Your application was received. We’ll email you at <b>${esc(data.email)}</b> after applications close.</p>${slip ? '' : `<p><b>One more step:</b> your parent or guardian needs to sign the permission form. It takes about a minute.</p><p><a class="btn primary" href="permission.html?child=${encodeURIComponent(appName(data))}&parent=${encodeURIComponent(data.parentName)}&email=${encodeURIComponent(data.parentEmail)}">Sign the permission form now</a></p><p class="small muted">Not with your parent right now? Send them the link from that button.</p>`}</div>`;
     scrollTo(0, 0);
   });
 }

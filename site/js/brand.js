@@ -1,5 +1,6 @@
-/* Apis brand marks. The Apis bee is a top-down, faceted worker bee: kite wings, hexagon head, chevron abdomen,
-   deliberately unlike Deseret Docket's round side-view bee and Beeline's bee with a dotted flight path. */
+/* Apis brand marks. The Apis bee (masthead and favicon) is a top-down, faceted worker bee.
+   Every page has a line icon in one family: 24px grid, 1.7 stroke, round joins, hexagons where they fit.
+   Comb (three cells) set the style; the others follow it. */
 'use strict';
 const LOGO = {
   apis: (size = 40, cls = '') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Apis">
@@ -17,27 +18,29 @@ const LOGO = {
   <path d="M32 33 39 37 32 40.5 25 37Z" fill="#f2c45a" opacity=".7"/>
   <path d="M32 60 32 63.5" stroke="#e9d8a6" stroke-width="1.6"/>
 </svg>`,
-  teneral: (size = 40, cls = '') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Teneral">
-  <path d="M32 24 47.6 33 47.6 51 32 60 16.4 51 16.4 33Z" fill="#f6e7b8" stroke="#b8963e" stroke-width="2.2" stroke-linejoin="miter"/>
-  <path d="M32 30 42.4 36 42.4 48 32 54 21.6 48 21.6 36Z" fill="#e3a52a" opacity=".35"/>
-  <path d="M11 20 16 17 15 23Z M50 15 55 18 50 21Z" fill="#b8963e"/>
-  <g fill="#c0deea" stroke="#3c5a78" stroke-width=".9" stroke-linejoin="round"><path d="M26 27 15 21 16 28 25 31Z"/><path d="M38 27 49 21 48 28 39 31Z"/></g>
-  <path d="M32 24 37.4 27 37.4 33 32 36 26.6 33 26.6 27Z" fill="#e3a52a"/>
-  <path d="M26.6 30.5 32 33.5 37.4 30.5 37.4 33 32 36 26.6 33Z" fill="#1c2430"/>
-  <path d="M32 11 36.6 13.7 36.6 19.1 32 21.8 27.4 19.1 27.4 13.7Z" fill="#002147"/>
-  <circle cx="30" cy="16" r="1.2" fill="#e9d8a6"/><circle cx="34" cy="16" r="1.2" fill="#e9d8a6"/>
-  <g fill="none" stroke="#002147" stroke-width="1.8"><path d="M29.5 12 25 6 21 7"/><path d="M34.5 12 39 6 43 7"/></g>
-  <path d="M32 21.8 32 24" stroke="#002147" stroke-width="2"/>
-</svg>`,
 };
-// Line icons for the tabs (24px, currentColor).
-const ICON = {
-  retinue: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 7l2.5 1.5v3L12 13l-2.5-1.5v-3z"/><path d="M12 13v4"/><path d="M9 4.5 12 3l3 1.5"/><circle cx="4.5" cy="10" r="1.3"/><circle cx="19.5" cy="10" r="1.3"/><circle cx="6.5" cy="18" r="1.3"/><circle cx="17.5" cy="18" r="1.3"/></svg>`,
-  teneral: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 10l6 3.5v6L12 23l-6-3.5v-6z"/><path d="M12 3.5l2 1.2v2.4L12 8.3 10 7.1V4.7z"/><path d="M10 6 7 4.5M14 6l3-1.5"/></svg>`,
-  swarm: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 15l2-5.5A2 2 0 0 1 6.9 8h10.2a2 2 0 0 1 1.9 1.5L21 15v3h-2.5M5.5 18H3v-3h18"/><path d="M7 18h10"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>`,
-  comb: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7.5 3.5l3.5 2v4l-3.5 2-3.5-2v-4z"/><path d="M16.5 3.5l3.5 2v4l-3.5 2-3.5-2v-4z"/><path d="M12 12.5l3.5 2v4l-3.5 2-3.5-2v-4z"/></svg>`,
-  pollen: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><path d="M12 10.2l2.6 1.5v3L12 16.2l-2.6-1.5v-3z"/></svg>`,
-  nectar: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>`,
-  apiary: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 8h16l-1.5-4h-13z"/><path d="M5 8h14v5H5zM4.5 13h15v6h-15z"/><path d="M10.5 19v-2.5h3V19"/></svg>`,
-  play: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l10-6.5z"/></svg>`,
+
+/* Line icons (inner SVG only). ico(key, size) wraps them. */
+const ICON_PATHS = {
+  // Retinue: the queen's crown over a cell (the guide to attending the AG)
+  retinue: '<path d="M5 11.5 4 5.5l4.2 3L12 3.5l3.8 5 4.2-3-1 6z"/><path d="M5 11.5h14"/><path d="M12 13.6l3.3 1.9v3.8L12 21.2l-3.3-1.9v-3.8z"/>',
+  // Teneral: a young bee climbing out of its open cell
+  teneral: '<path d="M6.3 13.6v5l5.7 3.2 5.7-3.2v-5"/><ellipse cx="12" cy="12.6" rx="2.5" ry="3.4"/><path d="M9.6 12.9h4.8"/><circle cx="12" cy="7.6" r="1.5"/><path d="M9.9 10.6C7.4 8.4 3.6 9.2 4.4 11.4c.6 1.5 3.3 1.4 5.5.3"/><path d="M14.1 10.6c2.5-2.2 6.3-1.4 5.5.8-.6 1.5-3.3 1.4-5.5.3"/><path d="M11.2 6.3 10.2 3.8M12.8 6.3l1-2.5"/>',
+  // Swarm: the AG vehicle
+  swarm: '<path d="M4.6 16.8H3.4v-3.4c0-.8.5-1.5 1.3-1.7L7 11l2.1-3.1c.4-.6 1-.9 1.7-.9h4.1c.7 0 1.3.3 1.7.9L18.7 11l1.6.5c.8.2 1.3.9 1.3 1.7v3.6h-1.2"/><path d="M9 16.8h6"/><path d="M7 11h11.7M12.6 7v4"/><circle cx="6.8" cy="16.9" r="2"/><circle cx="17.2" cy="16.9" r="2"/>',
+  comb: '<path d="M7.5 3.5l3.5 2v4l-3.5 2-3.5-2v-4z"/><path d="M16.5 3.5l3.5 2v4l-3.5 2-3.5-2v-4z"/><path d="M12 12.5l3.5 2v4l-3.5 2-3.5-2v-4z"/>',
+  // Pollen: a camera with a hexagon lens
+  pollen: '<path d="M4.2 8.3h3L8.8 5.8h6.4l1.6 2.5h3a1.2 1.2 0 0 1 1.2 1.2v8.6a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 18.1V9.5a1.2 1.2 0 0 1 1.2-1.2z"/><path d="M12 10.1l3 1.75v3.5L12 17.1l-3-1.75v-3.5z"/><path d="M18 11h.01"/>',
+  // Nectar: a thank-you note
+  nectar: '<path d="M3.5 6.5h17v11.5h-17z"/><path d="M3.5 7l8.5 6.2L20.5 7"/><path d="M3.5 18l6.2-5.6M20.5 18l-6.2-5.6"/>',
+  // Apiary: a Langstroth hive (telescoping cover, shallow super, deep body, bottom board, stand)
+  apiary: '<path d="M2.8 3.6h18.4v2.6H2.8z"/><path d="M4.3 6.2h15.4v4.2H4.3zM4.3 10.4h15.4v6.4H4.3z"/><path d="M10.3 8.3h3.4M10.3 13.6h3.4"/><path d="M3.4 16.8h17.2v1.5H3.4z"/><path d="M9.5 16.8v-.9h5v.9"/><path d="M5.2 18.3v2.6M18.8 18.3v2.6"/>',
 };
+const ico = (key, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${ICON_PATHS[key] || ''}</svg>`;
+// The page mark: the icon in gold on a navy tile with a gold rule. Same for every page.
+const markTile = (key, size = 56) => `<span class="mark navyback icotile" style="width:${size}px;height:${size}px">${ico(key, Math.round(size * 0.6))}</span>`;
+const ICON = Object.assign(Object.fromEntries(Object.keys(ICON_PATHS).map((k) => [k, ico(k)])), {
+  play: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>`,
+  parking: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.5 17V7.5h3.6a2.9 2.9 0 0 1 0 5.8H9.5"/></svg>`,
+  map: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/></svg>`,
+});

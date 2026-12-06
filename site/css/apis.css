@@ -201,5 +201,59 @@ table.t input,table.t select{min-height:34px;padding:4px 8px;font-size:14px}
 @media(max-width:600px){.brand h1{font-size:28px}.phead h2.pt{font-size:28px}nav.tabs a{font-size:16px;padding:9px 11px 11px}}
 @media print{.mast,.phead .tools,.subtabs,.toc,.foot,.btn{display:none!important}body{background:#fff}.card{break-inside:avoid}}
 .mark.navyback{background:var(--navy);border-radius:12px;padding:6px;border-bottom:3px solid var(--goldc)}
+.icotile{display:inline-flex;align-items:center;justify-content:center;color:var(--goldc);flex:none;padding:0!important}
 details>summary{cursor:pointer}
 code{overflow-wrap:anywhere}
+
+/* Comb cards in the brief's format */
+.bcard.out{opacity:.55}
+.bcard .bh .kind{color:var(--goldc);font-weight:600}
+.bcard .bb1{padding:12px 16px}
+.bcard .bb2{display:grid;grid-template-columns:1.15fr 1fr}
+.bcard .bb2>div{padding:14px 16px}
+.bcard .bb2>div+div{border-left:1px solid var(--line)}
+.brow{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;font-size:14.5px;margin:0 0 7px}
+.brow>b{color:var(--navy)}
+.brow ul{margin:2px 0 0;padding-left:18px}
+.park{display:flex;gap:8px;align-items:center;padding:10px 16px;background:var(--blue-bg);border-top:1px solid var(--line);font-size:14.5px;color:var(--navy)}
+.park svg{flex:none;color:var(--steel)}
+.park.missing{background:var(--red-bg);color:var(--red)}
+.park.missing svg{color:var(--red)}
+.blog{display:flex;flex-wrap:wrap;gap:4px 18px;padding:9px 16px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+.blog b{color:var(--ink);font-weight:600}
+.parkfield label{display:flex;gap:6px;align-items:center}
+.briefprev{max-height:460px;overflow:auto;background:#fff}
+@media(max-width:900px){.bcard .bb2{grid-template-columns:minmax(0,1fr)}.bcard .bb2>div+div{border-left:0;border-top:1px solid var(--line)}}
+
+/* Roll */
+.rollist{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rollrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:9px 14px;flex-wrap:wrap}
+.rollrow:nth-child(even){background:var(--row-alt)}
+.seg button.rP{background:var(--green);color:#fff}.seg button.rV{background:var(--steel);color:#fff}.seg button.rE{background:#b8963e;color:#fff}.seg button.rA{background:var(--red);color:#fff}
+table.roll td.c,table.roll th.c{text-align:center}
+.dot{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--muted);background:var(--surface-2)}
+.dot.rP{background:var(--green-bg);color:var(--green)}.dot.rV{background:var(--blue-bg);color:var(--steel)}.dot.rE{background:var(--gold-bg);color:var(--gold)}.dot.rA{background:var(--red-bg);color:var(--red)}
+table.t tr.tot td{background:var(--surface-2)!important;border-top:2px solid var(--line-2)}
+.bad{color:var(--red)}
+
+/* Swarm */
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.kv span{display:block;font-size:13px;color:var(--muted)}
+.callbox{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2)}
+.callbox span{display:block;font-size:13.5px;color:var(--muted);margin-bottom:4px}
+.callbox b{font:600 22px var(--serif)}
+.callbox a{color:var(--navy);text-decoration:none}
+.callbox.warn{background:var(--red-bg);border-color:#e6c3c9}.callbox.warn a{color:var(--red)}
+.howto li{margin:6px 0;max-width:80ch}
+.mapframe{width:100%;height:280px;border:0;border-radius:8px;margin:8px 0}
+
+/* signature pad (permission form) */
+.sigpad{border:1px solid var(--field);border-radius:10px;background:#fff;overflow:hidden}
+.sigtabs{display:flex;gap:4px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.sigtabs button[data-m]{background:none;border:0;padding:5px 12px;border-radius:6px;cursor:pointer;font-size:14px;color:var(--muted)}
+.sigtabs button[data-m].on{background:var(--navy);color:#fff}
+.sigtype{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important}
+.sigarea{position:relative;height:150px}
+.sigarea canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.sigline{position:absolute;left:18px;right:18px;bottom:34px;border-bottom:1.5px solid var(--line-2);pointer-events:none}
+.sighint{position:absolute;left:20px;bottom:12px;font-size:13px;color:var(--muted);pointer-events:none}

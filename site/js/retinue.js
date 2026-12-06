@@ -5,15 +5,15 @@ const RET_SECTIONS = [
     <p>The aide-de-camp keeps the Attorney General's day running so the AG can spend all of their attention on the people in front of them. You are the driver, the bodyman, the photographer, the note-taker and the person who quietly solves problems before anyone notices them. The best aides are <b>early, invisible, prepared and discreet</b>.</p>
     <div class="rule"><b>Early</b><span>Be ready 15 minutes before you need to be. The AG should never wait for you, the car or information.</span>
     <b>Invisible</b><span>The event is about the AG and the hosts, not you. Stand back, stay off your phone in the room, and step in only when it helps.</span>
-    <b>Prepared</b><span>Know who will be there, what the AG will say, where to park, where the door is and when you have to leave. That is what the Comb card is for.</span>
+    <b>Prepared</b><span>Know who will be there, what the AG’s role is, where to park, where the door is and when you have to leave. That is what the Comb card is for.</span>
     <b>Discreet</b><span>What you hear in the car, in meetings and on calls stays there. Assume everything is confidential unless you are told otherwise.</span></div>
     <div class="tip">A good test at the end of every day: did the AG ever have to ask “where are we going,” “who is this,” “what time is it” or “where’s my…?” Each one is something to fix tomorrow.</div>`],
   ['before', 'The night before', `
     <ol>
-      <li><b>Read tomorrow's Comb cards</b> end to end: times, addresses, who's attending, talking points, the host's contact and phone number.</li>
-      <li><b>Check the route and drive time</b> for each leg at the hour you'll be driving, then add 15 minutes. Note parking and the entrance the AG should use.</li>
+      <li><b>Read tomorrow's Comb cards</b> end to end: times, locations, who's attending, which staff are going, the AG's role and topic, parking, and the host's contact and phone number.</li>
+      <li><b>Check the route and drive time</b> for each leg at the hour you'll be driving, then add 15 minutes. Every in-person card needs parking and the entrance the AG should use; Comb flags any that are missing.</li>
       <li><b>Confirm with hosts</b> anything that is unclear (arrival time, where to pull up, whether there is a podium, mic or press).</li>
-      <li><b>Check the vehicle</b> in Swarm: fuel above half, nothing due, registration and insurance cards in the glovebox.</li>
+      <li><b>Check the vehicle</b> in Swarm: fuel above half (fill up with the State card if not), nothing due, registration and insurance cards in the glovebox.</li>
       <li><b>Pack the go-bag</b> (checklist below) and charge your phone, camera and battery packs.</li>
       <li><b>Send the AG a short evening note</b> if there's anything they need to know first thing: an early start, a change, a document to read.</li>
     </ol>`],
@@ -25,7 +25,8 @@ const RET_SECTIONS = [
       <li><b>Know the next stop before you leave this one.</b> Load the route before the AG gets in. Don't fiddle with the map while driving.</li>
       <li><b>Drop off at the door</b>, then park. Know where you parked and the fastest way back to the entrance.</li>
       <li><b>Car time is the AG's time.</b> They may take calls, read or rest. Follow their lead on conversation and music. Brief them on the next stop only when they're ready.</li>
-      <li><b>Log every trip.</b> Swarm builds the mileage log from the calendar, but note any unplanned stops or detours the same day.</li>
+      <li><b>Log every trip.</b> Swarm builds the mileage log from the calendar each week, but note any unplanned stops or detours the same day.</li>
+      <li><b>If something goes wrong with the car,</b> follow Swarm → How to → In an emergency. State Fleet's Vehicle Service Center answers 24 hours.</li>
     </ul>
     <div class="never">Never discuss what you hear in the car with anyone, never post the AG's location or route in real time, and never leave documents, laptops or the go-bag visible in a parked car.</div>`],
   ['bodyman', 'Being the bodyman', `
@@ -80,19 +81,19 @@ const RET_SECTIONS = [
     <ol>
       <li>Upload photos and send the communications team names and a one-line summary (Pollen).</li>
       <li>Add follow-ups and thank-you notes from the commitments you wrote down (Nectar).</li>
-      <li>Confirm the trip in Swarm so it lands in the mileage log.</li>
+      <li>Note any unplanned stops; on Monday, add last week's trips to the mileage log in Swarm.</li>
       <li>Update the Comb card with anything that went differently, so the next visit is easier.</li>
     </ol>`],
 ];
-const GOBAG = ['Business cards (AG and yours)', 'Pens (2) and a small notebook', 'Phone charger, cable and battery pack', 'Water bottles', 'Printed Comb cards for the day', 'Printed remarks / talking points', 'Camera or phone with free space', 'Mints and tissues', 'Lint roller and stain pen', 'Umbrella', 'Spare tie or scarf', 'Snack bars', 'Parking pass and some cash for parking', 'Vehicle registration and insurance card'];
-const EVENTCHECK = ['Read the Comb card', 'Route and parking confirmed', 'Host contact saved in phone', 'Remarks printed', 'Camera charged', '10- and 2-minute signals agreed', 'Leave time set'];
+const GOBAG = ['Business cards (AG and yours)', 'Pens (2) and a small notebook', 'Phone charger, cable and battery pack', 'Water bottles', 'Printed Comb cards for the day', 'Printed remarks', 'Camera or phone with free space', 'Mints and tissues', 'Lint roller and stain pen', 'Umbrella', 'Spare tie or scarf', 'Snack bars', 'Parking pass and some cash for parking', 'Vehicle registration and insurance card'];
+const EVENTCHECK = ['Read the Comb card (role, topic, staff)', 'Route and parking confirmed', 'Host contact saved in phone', 'Remarks printed', 'Camera charged', '10- and 2-minute signals agreed', 'Leave time set'];
 
 PAGES.retinue = {
   title: 'Retinue',
   render(el) {
     const ck = DB().retinue.checks;
     const list = (id, items) => items.map((t, i) => `<label class="check"><input type="checkbox" data-ck="${id}:${i}" ${ck[`${id}:${i}`] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('');
-    el.innerHTML = phead('retinue', LOGO.apis(52, 'navyback'), 'Retinue', 'The aide-de-camp’s guide: how to drive, staff and photograph the Attorney General, run special projects, and leave every day better prepared than the last.', `<button class="btn" onclick="window.print()">Print guide</button>`) + `
+    el.innerHTML = phead('retinue', markTile('retinue'), 'Retinue', 'The aide-de-camp’s guide: how to drive, staff and photograph the Attorney General, run special projects, and leave every day better prepared than the last.', `<button class="btn" onclick="window.print()">Print guide</button>`) + `
     <div class="guide">
       <nav class="toc" aria-label="Guide sections">${RET_SECTIONS.map(([k, t]) => `<a href="#retinue" data-jump="${k}">${esc(t)}</a>`).join('')}<a href="#retinue" data-jump="gobag">Go-bag checklist</a><a href="#retinue" data-jump="today">Next up today</a></nav>
       <div>
@@ -100,7 +101,7 @@ PAGES.retinue = {
         ${RET_SECTIONS.map(([k, t, h]) => `<section class="card gsec" id="g-${k}"><h2>${esc(t)}</h2>${h}</section>`).join('')}
         <section class="card gsec" id="g-gobag"><div class="grid2"><div><h2>Go-bag checklist</h2><p class="desc">Ticks are saved on this device. Clear them at the start of each week.</p>${list('bag', GOBAG)}<button class="btn sm" data-clear="bag">Clear ticks</button></div>
           <div><h2>Before each event</h2><p class="desc">Run this in the car before you walk in.</p>${list('ev', EVENTCHECK)}<button class="btn sm" data-clear="ev">Clear ticks</button>
-          <h4>My notes for this role</h4><textarea id="ret-notes" placeholder="Preferences, gate codes, the AG’s usual coffee order, who to call when...">${esc(DB().retinue.notes)}</textarea></div></div></section>
+          <h4>My notes for this role</h4><textarea id="ret-notes" placeholder="Preferences, gate codes, parking spots, who to call when...">${esc(DB().retinue.notes)}</textarea></div></div></section>
       </div>
     </div>`;
     el.addEventListener('change', (e) => { const c = e.target.closest('[data-ck]'); if (c) { ck[c.dataset.ck] = c.checked; Store.save(); } });

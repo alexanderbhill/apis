@@ -18,6 +18,10 @@ const fmtLong = (s) => fmtDate(s, { weekday: 'long', month: 'long', day: 'numeri
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
 const daysUntil = (s) => Math.round((parseYmd(s) - parseYmd(today())) / 864e5);
 const weekStart = (s) => { const d = parseYmd(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }; // Monday
+const schoolYearStart = (s) => { const d = parseYmd(s); const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-09-01`; }; // council year runs September to May
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+const firstName = (n) => String(n || '').replace(/ \(sample\)/, '').trim().split(/\s+/)[0];
+const joinNames = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : (a[0] || '');
 const folderDate = (s) => { const d = parseYmd(s); return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${String(d.getFullYear()).slice(2)}`; };
 
 /* ---------- saved data ----------
@@ -31,7 +35,13 @@ const Store = {
     try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { d = null; }
     this.data = Object.assign(clone(DEFAULTS), d || {});
     for (const k of Object.keys(DEFAULTS)) if (typeof DEFAULTS[k] === 'object' && !Array.isArray(DEFAULTS[k])) this.data[k] = Object.assign(clone(DEFAULTS[k]), this.data[k] || {});
+    this.migrate(this.data);
     return this.data;
+  },
+  migrate(d) { // older saved data → current shape
+    delete d.settings.sacShort; delete d.sac.excusals; delete d.sac.meetings; delete d.sac.outreach;
+    if (d.swarm.vehicles) { if (!d.swarm.vehicle && d.swarm.vehicles[0]) d.swarm.vehicle = d.swarm.vehicles[0]; delete d.swarm.vehicles; delete d.swarm.fuel; }
+    for (const m of d.sac.members || []) delete m.attendance;
   },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode: keep in memory */ } },
   reset() { try { localStorage.removeItem(KEY); } catch {} this.load(); },

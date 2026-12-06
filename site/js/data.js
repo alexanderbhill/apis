@@ -3,18 +3,20 @@
 'use strict';
 const DEFAULTS = {
   settings: {
-    myName: 'Alexander Hill', myEmail: 'abhill@agutah.gov', permissionFormUrl: '', agName: 'Derek Brown', agCalendar: 'Derek Brown',
+    myName: 'Alexander Hill', myEmail: 'abhill@agutah.gov', agName: 'Derek Brown', agCalendar: 'Derek Brown',
     homeLabel: 'House', homePlace: 'House (Cottonwood Heights)',
     mileageWorkbook: '2026 AG Mileage Log', mileageSheetPattern: '{Month}', mileageColumns: 'Date, Start, Destination, Purpose, Miles',
-    combTo: '', combCc: '', sacName: "Utah Attorney General's Student Advisory Council", sacShort: 'AGSAC',
+    combTo: '', combCc: '', sacName: "Utah Attorney General's Student Advisory Council",
+    permissionEmail: 'abhill@agutah.gov', mapsEmbedKey: '',
+    updateTemplate: '',
     sacSignature: 'Alexander Hill\nStudent Advisory Council Coordinator\nOffice of the Utah Attorney General',
-    photoRoot: 'AG Photo Repository / 2026 Photos', publicFormUrl: '',
+    photoRoot: 'AG Photo Repository / 2026 Photos', publicFormUrl: '', requestFormUrl: '',
   },
   sample: {},
   retinue: { checks: {}, notes: '' },
-  sac: { members: [], applications: [], excusals: [], projects: [], graded: [], meetings: [], schools: [], outreach: [], sentReminders: {}, seenMail: [] },
-  swarm: { vehicles: [], service: [], fuel: [], logged: [], places: {}, overrides: {} },
-  comb: { cards: {}, people: {}, sent: [] },
+  sac: { members: [], applications: [], projects: [], graded: [], schools: [], roll: {}, slips: [], sentReminders: {}, seenMail: [] },
+  swarm: { vehicle: null, service: [], logged: [], places: {}, overrides: {}, gmiles: {}, howto: {} },
+  comb: { cards: {}, people: {}, parking: {}, added: [], requests: [], sent: [] },
   pollen: { done: {} },
   nectar: { contacts: [], thanks: [] },
 };
@@ -66,12 +68,12 @@ function sampleCalendar() {
   // the AG's calendar: this week and next (Comb, Swarm, Pollen), plus the last month (Swarm mileage)
   const ag = [
     ev(d(nextMon, 0), '08:00', '08:30', 'Senior staff meeting', 'AG Office, Heber M. Wells Building', [A('Chief of Staff (sample)', 'cos@example.gov')]),
-    ev(d(nextMon, 0), '11:30', '13:00', 'Ogden Rotary Club luncheon: remarks on scams targeting seniors', 'Eccles Conference Center, 2415 Washington Blvd, Ogden', [A('Dana Whitlock (sample)', 'dana@example.org'), A('Marcus Feld (sample)', 'marcus@example.org')], 'Remarks 15 min + Q&A. Club president will introduce. Lunch served.'),
+    ev(d(nextMon, 0), '11:30', '13:00', 'Ogden Rotary Club luncheon: remarks on scams targeting seniors', 'Eccles Conference Center, 2415 Washington Blvd, Ogden', [A('Dana Whitlock (sample)', 'dana@example.org'), A('Marcus Feld (sample)', 'marcus@example.org')], 'Staff: Alexander Hill\nRole: 15-minute remarks on scams targeting seniors, then Q&A. Club president will introduce.\nParking: Reserved spot by the north doors; give the AG’s name at the gate.'),
     ev(d(nextMon, 1), '09:00', '10:00', 'Meeting with Utah County Sheriff on fentanyl task force', 'Utah County Security Center, Spanish Fork', [A('Sheriff staff (sample)', 'staff@example.gov')]),
     ev(d(nextMon, 1), '14:00', '14:30', 'Media interview: KSL on data privacy enforcement', 'Microsoft Teams Meeting', [A('KSL producer (sample)', 'producer@example.com')]),
-    ev(d(nextMon, 2), '12:00', '13:00', 'Utah Valley University: Constitution Week student forum', 'Utah Valley University, Orem, Fulton Library', [A('Prof. Lena Ortiz (sample)', 'lortiz@example.edu')], 'Moderated conversation with students on the role of a state attorney general.'),
+    ev(d(nextMon, 2), '12:00', '13:00', 'Utah Valley University: Constitution Week student forum', 'Utah Valley University, Orem, Fulton Library', [A('Prof. Lena Ortiz (sample)', 'lortiz@example.edu')], 'Staff: Alexander Hill\nRole: Moderated conversation with students\nTopic: The role of a state attorney general'),
     ev(d(nextMon, 3), '10:00', '11:00', 'Legislative leadership check-in', 'Utah State Capitol, Senate Building', [A('Senate staff (sample)', 'senate@example.gov')]),
-    ev(d(nextMon, 3), '18:00', '20:00', 'Herriman city holiday dinner', 'Herriman City Hall, 5355 W Herriman Main St', [A('Mayor’s office (sample)', 'mayor@example.gov')], 'Brief greeting from the AG. Business attire.'),
+    ev(d(nextMon, 3), '18:00', '20:00', 'Herriman city holiday dinner', 'Herriman City Hall, 5355 W Herriman Main St', [A('Mayor’s office (sample)', 'mayor@example.gov')], 'Staff: Alexander Hill\nRole: Brief greeting\nParking: City Hall west lot'),
     ev(d(nextMon, 4), '07:15', '09:00', 'Flight to Washington, D.C. (NAAG winter meeting)', 'Salt Lake City International Airport', []),
     // this week
     ev(d(mon, 1), '12:00', '13:00', 'Park City Chamber: business roundtable on consumer protection', 'Park City Marriott, 1895 Sidewinder Dr, Park City', [A('Chamber director (sample)', 'chamber@example.org')]),
@@ -92,24 +94,21 @@ function sampleCalendar() {
     [-2, '13:00', 'Press conference on a consumer protection settlement', 'Utah State Capitol, Gold Room'],
     [-1, '10:00', 'Spanish Fork city leaders roundtable', 'Spanish Fork Library, 49 S Main St, Spanish Fork'],
   ].map(([n, s, subj, loc]) => ev(d(t, n), s, addHour(s), subj, loc));
-  // my calendar: Student Advisory Council meetings
+  // my calendar: Student Advisory Council meetings (monthly, on a Wednesday, at the Capitol)
   const mine = [
-    ev(nextSacMeeting(t), '16:00', '17:00', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: legacy project check-ins; guest speaker from the Consumer Protection Division; holiday service project sign-ups.', ['AGSAC']),
-    ev(addDays(nextSacMeeting(t), 28), '16:00', '17:00', 'AG Student Advisory Council monthly meeting', 'Utah State Capitol, Senate Building Room 210', [], 'Agenda: mock legislative hearing prep.', ['AGSAC']),
+    ev(nextSacMeeting(t), '16:30', '17:30', 'Student Advisory Council monthly meeting', 'Utah State Capitol, Capitol Boardroom', [], 'Agenda: legacy project check-ins; guest speaker from the Consumer Protection Division.'),
+    ev(nextSacMeeting(addDays(nextSacMeeting(t), 7)), '16:30', '17:30', 'Student Advisory Council monthly meeting', 'Utah State Capitol, Capitol Boardroom', [], 'Agenda: mock legislative hearing prep.'),
   ];
   return { ag: [...ag, ...past], mine };
 }
 function addHour(s) { const [h, m] = s.split(':').map(Number); return `${pad(Math.min(h + 1, 23))}:${pad(m)}`; }
-function nextSacMeeting(t) { // the second Wednesday of this month, or next month if passed
-  const base = parseYmd(t);
-  for (let k = 0; k < 2; k++) {
-    const d = new Date(base.getFullYear(), base.getMonth() + k, 1);
-    while (d.getDay() !== 3) d.setDate(d.getDate() + 1);
-    d.setDate(d.getDate() + 7);
-    if (ymd(d) >= t) return ymd(d);
-  }
-  return addDays(t, 14);
+function thirdWednesday(y, m) { const d = new Date(y, m, 1); while (d.getDay() !== 3) d.setDate(d.getDate() + 1); d.setDate(d.getDate() + 14); return ymd(d); }
+function nextSacMeeting(t) { // the third Wednesday of this month, or of next month if it has passed
+  const b = parseYmd(t);
+  for (let k = 0; k < 3; k++) { const s = thirdWednesday(b.getFullYear(), b.getMonth() + k); if (s >= t) return s; }
+  return addDays(t, 28);
 }
+
 const SAMPLE_STUDENTS = [
   ['Emma Larsen', 'Herriman High School', 'Junior', 'Jordan'], ['Noah Castillo', 'West High School', 'Senior', 'Salt Lake'], ['Ava Thompson', 'Lone Peak High School', 'Junior', 'Alpine'],
   ['Liam Nguyen', 'Skyline High School', 'Junior', 'Granite'], ['Sofia Martinez', 'Box Elder High School', 'Senior', 'Box Elder'], ['Mason Reid', 'Mountain Ridge High School', 'Junior', 'Jordan'],
@@ -122,19 +121,15 @@ function sampleSac() {
   const members = SAMPLE_STUDENTS.map(([name, school, grade, district], i) => ({
     id: 'm' + i, name, email: emailOf(name), school, grade, district, phone: `(801) 555-01${pad(i)}`,
     parentName: 'Parent of ' + name.split(' ')[0], parentEmail: 'parent.' + emailOf(name), joined: addDays(t, -100),
-    slip: i % 4 === 3 ? null : { name: 'permission-form.pdf', date: addDays(t, -95) }, attend: i === 4 || i === 7 || i === 6 ? 'Virtually' : 'In person at the Capitol', leader: i % 3 === 0, role: '', notes: '', sample: true,
+    slip: i % 4 === 3 ? null : { name: i % 2 ? 'Signed online' : 'permission-slip.pdf', method: i % 2 ? 'digital' : 'upload', date: addDays(t, -95), photo: i === 5 ? 'no' : 'yes' }, attend: i === 4 || i === 7 || i === 6 ? 'Virtually' : 'In person at the Capitol', leader: i % 3 === 0, role: '', notes: '', sample: true,
     answers: { why: 'I want to learn how state government protects people and bring that back to my school. (sample answer)', leaderWhy: i % 3 === 0 ? 'I lead my school’s student government and would make sure every member, including those joining virtually, has a voice. (sample answer)' : '' },
-    attendance: {},
   }));
   const meet = nextSacMeeting(t);
   const mail = (i, subj, body, n = -2, attach) => ({ id: 'mail-' + uid(), from: members[i].email, fromName: members[i].name, subject: subj, body, date: addDays(t, n), attachment: attach || null, sample: true });
   const inbox = [
-    mail(1, 'Excused absence for the December meeting', `Hi Mr. Hill,\n\nI won't be able to make the meeting on ${fmtDate(meet, { month: 'long', day: 'numeric' })} because I have a regional debate tournament in Provo. Could I please be excused? I'll watch the recording and catch up on the legacy project check-in.\n\nThanks,\nNoah`, -1),
-    mail(4, 'Missing Thursday', `Hello! I have a dentist appointment that afternoon so I will miss the AGSAC meeting this Wednesday. Sorry!\nSofia`, -3),
-    mail(7, 'Absence', `Dear Mr. Hill, our family will be traveling for my grandmother's funeral and I will miss the next council meeting. Thank you for understanding. - Ethan Brooks`, -2),
+    { id: 'mail-slip', from: 'parent.' + emailOf(SAMPLE_STUDENTS[3][0]), fromName: 'Parent of ' + SAMPLE_STUDENTS[3][0].split(' ')[0], subject: 'Signed permission form', body: 'Attached is the signed permission form for my son. Thank you!', date: addDays(t, -1), attachment: { name: 'Permission form - signed.pdf', text: '' }, sample: true },
     mail(0, 'Legacy project proposal: Herriman Scam Shield', `Here is my legacy project proposal.\n\nTitle: Herriman Scam Shield\nProblem: Seniors in Herriman are getting text and phone scams, and my grandpa almost lost $2,000 last spring.\nPlan: Partner with the Herriman senior center and the AG's Consumer Protection Division to run three 45-minute workshops in February and March, with a one-page handout in English and Spanish.\nGoal: Reach 75 seniors, and survey them before and after to see if they can spot the five most common scams.\nTimeline: Feb: book the room and make the handout. Mar: run workshops. Apr: report results to the council.\nHelp I need: a speaker from Consumer Protection for at least one workshop.`, -4),
     mail(3, 'my legacy project', `Hi, my project idea is to make an Instagram account about online safety for teens. I will post tips.`, -2),
-    { id: 'mail-slip', from: 'parent.' + emailOf(SAMPLE_STUDENTS[3][0]), fromName: 'Parent of ' + SAMPLE_STUDENTS[3][0].split(' ')[0], subject: 'Signed permission form', body: 'Attached is the signed permission form for my son. Thank you!', date: addDays(t, -1), attachment: { name: 'AGSAC permission form - signed.pdf', text: '' }, sample: true },
     mail(8, 'Legacy Project - Mia Patel and Lucas Fernandez', `Attached is our joint legacy project proposal for the Student Advisory Council. Lucas Fernandez (lucas.fernandez@students.example.org) is my partner.`, -1, { name: 'Patel-Fernandez Legacy Proposal.docx', text: `Project: Know Your Rights Before You Drive.\nWe will build a 20-minute presentation for driver's ed classes at Bingham and Viewmont about what to do in a traffic stop, car crash reporting, and car-buying scams. We will ask the AG's office to review the content. We will present to at least four driver's ed classes by May and collect feedback forms. Materials: slides, a QR code to a one-page guide.` }),
   ];
   const graded = [
@@ -151,20 +146,36 @@ function sampleSac() {
     ['Lone Peak High School', 'Alpine', 'Highland'], ['Logan High School', 'Logan City', 'Logan'], ['Desert Hills High School', 'Washington County', 'St. George'], ['Cedar High School', 'Iron County', 'Cedar City'],
     ['Uintah High School', 'Uintah', 'Vernal'], ['Grand County High School', 'Grand', 'Moab'],
   ].map(([name, district, city], i) => ({ id: 's' + i, name, district, city, email: i % 3 === 2 ? '' : `counseling@${name.split(' ')[0].toLowerCase()}.example.org`, contact: 'Counseling office', sentAt: null, sample: true }));
-  return { members, inbox, graded, applications, schools };
+  // roll for the meetings already held this school year
+  const roll = {}, start = schoolYearStart(t);
+  for (let k = 0; k < 10; k++) {
+    const d0 = parseYmd(start); const y = d0.getFullYear(), m = d0.getMonth() + k;
+    const date = thirdWednesday(y, m); if (date >= t) break;
+    const key = date.slice(0, 7), st = {};
+    members.forEach((mm, i) => { const r = (i * 7 + k * 3) % 11; st[mm.id] = r === 0 ? 'A' : r === 1 ? 'E' : (i === 6 || i === 7) ? 'V' : 'P'; });
+    roll[key] = { date, s: st, sample: true };
+  }
+  return { members, inbox, graded, applications, schools, roll };
 }
 function sampleSwarm() {
   return {
-    vehicles: [{ id: 'v1', name: 'AG vehicle (sample)', year: '2024', make: 'Chevrolet', model: 'Tahoe', plate: 'Sample-123', vin: '', fuelCard: 'Ends 0000 (sample)', regExpires: addDays(today(), 41), insurance: 'State Risk Management, policy on file', odometer: 18240, oilEvery: 5000, oilLast: 15100, tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), notes: 'Keep the go-bag in the rear cargo bin. Parking pass in the visor.', sample: true }],
-    service: [{ id: 'sv1', vehicle: 'v1', date: addDays(today(), -60), what: 'Oil change and tire rotation', odometer: 15100, cost: '', where: 'State Fleet Operations', sample: true }],
+    vehicle: { name: 'AG vehicle', year: '2024', make: 'Chevrolet', model: 'Tahoe', plate: 'Sample-123', vin: '', fuelCard: 'WEX card in the glovebox', regExpires: addDays(today(), 41), insurance: 'State Risk Management, card in the glovebox', odometer: 18240, oilEvery: 5000, oilLast: 15100, tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), parkedAt: 'Capitol east parking garage', notes: 'Keep the go-bag in the rear cargo bin. Parking pass in the visor.', sample: true },
+    service: [{ id: 'sv1', date: addDays(today(), -60), what: 'Oil change and tire rotation', odometer: 15100, cost: '', where: 'Approved by the VSC; done at the contracted shop', sample: true }],
   };
 }
 function samplePeople() {
   return {
-    'Dana Whitlock (sample)': { title: 'President, Ogden Rotary Club', bio: 'Retired banker; has led the club since 2025. Will introduce the AG.' },
-    'Marcus Feld (sample)': { title: 'Program chair, Ogden Rotary Club', bio: 'Organized the luncheon; point of contact on the day.' },
-    'Prof. Lena Ortiz (sample)': { title: 'Professor of political science, UVU', bio: 'Moderator for the forum. Teaches state and local government.' },
+    'Dana Whitlock (sample)': { title: 'President, Ogden Rotary Club' },
+    'Marcus Feld (sample)': { title: 'Program chair, Ogden Rotary Club' },
+    'Prof. Lena Ortiz (sample)': { title: 'Professor of political science, UVU' },
   };
+}
+function sampleRequests() {
+  const t = today();
+  return [
+    { id: 'rq1', submitted: addDays(t, -2), status: 'new', sample: true, data: { reqName: 'Jordan Pace (sample)', reqOrg: 'Riverton Chamber of Commerce', reqEmail: 'jordan@example.org', reqPhone: '(801) 555-0144', eventName: 'Riverton Chamber annual awards lunch', kind: 'Event', date: addDays(t, 24), start: '12:00', end: '13:30', location: 'Riverton City Hall, 12830 S Redwood Rd, Riverton', attendees: 'About 120 business owners; Mayor Example (sample); Chamber board', role: 'Keynote address', roleDetail: '15-minute keynote on protecting small businesses from scams, then 10 minutes of Q&A', topic: 'Scams targeting small businesses', parking: 'Reserved stall by the north entrance; a volunteer will meet the car', press: 'Local paper', dress: 'Business casual', notes: '' } },
+    { id: 'rq2', submitted: addDays(t, -1), status: 'new', sample: true, data: { reqName: 'Ms. Alvarez (sample)', reqOrg: 'Copper Hills High School civics class', reqEmail: 'alvarez@example.edu', reqPhone: '', eventName: 'Classroom visit', kind: 'Meeting', date: addDays(t, 31), start: '10:00', end: '10:45', location: 'Copper Hills High School, West Jordan', attendees: '30 seniors in AP Government', role: 'Answer student questions', roleDetail: '', topic: 'What a state attorney general does', parking: '', press: 'No', dress: '', notes: 'We can do a virtual visit if that is easier.' } },
+  ];
 }
 function sampleContacts() {
   const t = parseYmd(today());

@@ -1,5 +1,5 @@
-/* The AGSAC application, matching the council's Microsoft Form question for question (2026), with fixes for what
-   the Microsoft Form couldn't do: the permission slip is uploaded on the form instead of emailed separately, names and
+/* The Student Advisory Council application, matching the council's Microsoft Form question for question (2026), with fixes for what
+   the Microsoft Form couldn't do: parents sign the permission form online (permission.html) instead of emailing it, names and
    addresses are split so emails and mileage-style lookups work, phone numbers and birthdates are checked, and the
    Chair/Vice Chair question only appears for students who want to be considered.
    Shared by the public page (apply.html) and Teneral. ms: the Microsoft Form question it replaces, used to import the
@@ -24,8 +24,8 @@ const FORM_FIELDS = [
   { id: 'parentName', label: 'Parent or guardian name', type: 'text', req: true, half: true, ms: 'parent or guardian name' },
   { id: 'parentEmail', label: 'Parent or guardian email address', type: 'email', req: true, half: true, ms: 'parent or guardian email' },
   { id: 'parentPhone', label: 'Parent or guardian phone number', type: 'tel', req: true, half: true, ms: 'parent or guardian phone' },
-  { id: 'slip', label: 'Signed parent permission form', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.heic,.doc,.docx', ms: 'permission form', slipLink: true, hint: 'Download the permission form, have your parent or guardian sign it, and upload it here (PDF or a clear photo).' },
-  { id: 'slipLater', label: 'My parent or guardian will email the signed form instead.', type: 'agree', ms: '' },
+  { id: 'slip', label: 'Already have a signed permission form? Upload it', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.heic,.doc,.docx', ms: 'permission form', slipLink: true, hint: 'Easiest: after you submit, your parent or guardian signs the form online in about a minute.' },
+  { id: 'slipLater', label: 'My parent or guardian will sign the permission form online after I submit.', type: 'agree', ms: '' },
   { section: 'Commitment' },
   { id: 'agree', label: 'I agree to attend an hour-long meeting once a month on a Wednesday at the Utah State Capitol (or virtually if I live far from Salt Lake City) and lead a civic engagement project in my community.', type: 'agree', req: true, ms: 'do you agree to attend' },
   { id: 'attend', label: 'How will you usually attend?', type: 'radio', options: ['In person at the Capitol', 'Virtually'], req: true },
@@ -44,4 +44,4 @@ const appName = (d) => `${d.firstName || ''} ${d.lastName || ''}`.trim();
 const cleanPhone = (s) => { const d = String(s || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : ''; };
 const cleanSchool = (s) => String(s || '').trim().replace(/\bhigh\s*sch(?:o|oo)?l+\b/i, 'High School').replace(/\bhighschool\b/i, 'High School').replace(/\bhs\b\.?$/i, 'High School').replace(/\s{2,}/g, ' ').replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 const ageOn = (birth, on = today()) => { const b = parseYmd(birth), t = parseYmd(on); let a = t.getFullYear() - b.getFullYear(); if (t < new Date(t.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
-const PERMISSION_FORM_URL = 'https://agutah-my.sharepoint.com/:w:/g/personal/abhill_agutah_gov1/IQCuHyUXYT-IRq0J0o3rhdubASlc7gTlkZ2JZAA3HWqCGuk?e=5tOPDn';
+const PERMISSION_FORM_URL = 'permission.html'; // the online, signable form (a blank PDF is in forms/)
