@@ -257,3 +257,55 @@ table.t tr.tot td{background:var(--surface-2)!important;border-top:2px solid var
 .sigarea canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .sigline{position:absolute;left:18px;right:18px;bottom:34px;border-bottom:1.5px solid var(--line-2);pointer-events:none}
 .sighint{position:absolute;left:20px;bottom:12px;font-size:13px;color:var(--muted);pointer-events:none}
+
+/* ---------- December revisions ---------- */
+/* the one sample label */
+.smp{display:inline-block;vertical-align:middle;margin-left:6px;font:600 11px/1.6 var(--sans);letter-spacing:.02em;color:var(--gold);background:var(--gold-bg);border:1px solid var(--goldc);border-radius:4px;padding:0 6px;white-space:nowrap}
+.smp.inv{color:var(--navy);background:var(--goldc);border-color:var(--goldc)}
+/* sample switch in the masthead */
+.sw{display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid rgba(233,216,166,.55);color:#d4dde6;border-radius:999px;padding:4px 12px 4px 8px;font-size:13.5px;cursor:pointer;min-height:32px}
+.sw::before{content:"";width:28px;height:16px;border-radius:999px;background:#3c5a78;box-shadow:inset 0 0 0 2px #3c5a78;transition:.15s;background-image:radial-gradient(circle at 8px 8px,#fff 5px,transparent 5.5px)}
+.sw.on::before{background-color:var(--honey);box-shadow:inset 0 0 0 2px var(--honey);background-image:radial-gradient(circle at 20px 8px,#fff 5px,transparent 5.5px)}
+.sw b{color:#fff;font-weight:600}
+/* one week control */
+.weeknav{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.weeknav .btn{min-width:40px;justify-content:center}
+.weeknav .wk{font:500 17px/1.2 var(--serif);color:var(--navy);padding:0 6px;white-space:nowrap}
+.weeknav .wk b{font-weight:600}
+/* demo: every step the same size */
+.modal.demo{width:min(980px,100%);height:min(640px,calc(100vh - 32px))}
+.modal.demo .mb{overflow:auto}
+.dstep{min-height:100%}
+/* Retinue table of contents: current section */
+.toc a.on{background:var(--gold-bg);font-weight:600}
+/* Comb card header actions */
+.bh .bhact{margin-left:auto;gap:6px}
+.btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.bh .pill.ok{background:var(--green-bg)}
+/* agenda builder */
+.agenda{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px}
+.agrow{display:grid;grid-template-columns:66px minmax(0,1fr) minmax(0,.7fr) 64px auto;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.agrow input{min-height:36px;padding:5px 8px;font-size:15px}
+.agrow .agnote{grid-column:2 / -1;font-size:14px;min-height:32px}
+.agtime{font:600 14px var(--sans);color:var(--navy);white-space:nowrap}
+.agbtns{display:flex;gap:4px}.agbtns .btn{min-width:32px;padding:4px 8px;justify-content:center}
+.agprev{max-height:460px;overflow:auto}
+.rollmini{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--surface);margin:6px 0 12px}
+.rollmini>div{padding:3px 0}
+@media(max-width:900px){.agenda{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.agrow{grid-template-columns:56px minmax(0,1fr) 56px}.agrow input[data-k="who"]{grid-column:2 / -1}.agbtns{grid-column:2 / -1}}
+/* phones: every tab visible, no hidden scrolling */
+@media(max-width:640px){
+  .mast{padding-top:12px}
+  .mast-top{gap:10px}
+  .brand .sub{display:none}
+  .conn{margin-left:0;width:100%;justify-content:space-between}
+  nav.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:10px;overflow:visible}
+  nav.tabs a{flex-direction:column;gap:3px;padding:8px 2px 9px;font-size:12.5px;justify-content:center;text-align:center;border-bottom-width:3px}
+  nav.tabs a svg{width:22px;height:22px}
+  .weeknav{width:100%}.weeknav .wk{flex:1;text-align:center;font-size:15.5px;white-space:normal}
+  .modal.demo{height:calc(100vh - 32px)}
+  .bh .bhact{margin-left:0;width:100%}
+}
+@media(max-width:640px){.weeknav .wkpre{display:none}.weeknav .wk{white-space:nowrap}}

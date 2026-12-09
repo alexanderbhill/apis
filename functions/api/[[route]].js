@@ -7,11 +7,12 @@
 //   GET  /api/graph/calendar         coordinator only: calendar events
 //   GET  /api/graph/mail             coordinator only: inbox search with attachment text
 //   POST /api/graph/send             coordinator only: send from the coordinator's mailbox
+//   POST /api/graph/events           coordinator only: put an event made in Apis on the AG's calendar or yours
 //   POST /api/graph/excel/append     coordinator only: add rows to the mileage workbook
 //
 // "Coordinator only" means the request came through Cloudflare Access (or the office's single sign-on in front of
 // the intranet) with an email listed in APIS_ADMINS. With no APIS_ADMINS set, those routes stay closed.
-import { graphReady, calendarEvents, searchMail, sendMail, excelAppend } from '../lib/graph.js';
+import { graphReady, calendarEvents, searchMail, sendMail, excelAppend, createEvent } from '../lib/graph.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const who = (req) => (req.headers.get('Cf-Access-Authenticated-User-Email') || '').toLowerCase();
@@ -83,6 +84,11 @@ export async function onRequest({ request, env, params }) {
         return json({ events: await calendarEvents(env, from, to, url.searchParams.get('calendar') || '') });
       }
       if (what === 'mail') return json({ messages: await searchMail(env, url.searchParams.get('q') || 'legacy project', url.searchParams.get('since') || '') });
+      if (what === 'events' && request.method === 'POST') {
+        const b = await request.json();
+        if (!b.subject || !ymdOk(b.date) || !/^\d{2}:\d{2}$/.test(b.start || '')) return json({ error: 'A title, date and start time are needed.' }, 400);
+        return json({ ok: true, ...(await createEvent(env, b)) });
+      }
       if (what === 'send' && request.method === 'POST') { await sendMail(env, await request.json()); return json({ ok: true }); }
       if (what === 'excel/append' && request.method === 'POST') { const b = await request.json(); return json({ ok: true, ...(await excelAppend(env, b.sheet, b.rows)) }); }
     }

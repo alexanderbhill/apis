@@ -1,22 +1,19 @@
-/* Apis brand marks. The Apis bee (masthead and favicon) is a top-down, faceted worker bee.
+/* Apis brand marks. The Apis bee (masthead, favicon, link preview) is a single-line bee seen from above.
    Every page has a line icon in one family: 24px grid, 1.7 stroke, round joins, hexagons where they fit.
    Comb (three cells) set the style; the others follow it. */
 'use strict';
 const LOGO = {
-  apis: (size = 40, cls = '') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Apis">
-  <defs><clipPath id="apisAbd"><path d="M32 33 39 37 39 49 32 60 25 49 25 37Z"/></clipPath></defs>
-  <g fill="none" stroke="#e9d8a6" stroke-width="2" stroke-linejoin="miter" stroke-linecap="square"><path d="M29 12 23 5 18 5"/><path d="M35 12 41 5 46 5"/></g>
-  <g class="wing" fill="#c0deea" fill-opacity=".9" stroke="#ffffff" stroke-width=".8" stroke-linejoin="round">
-    <path d="M26 25 5 13 3 24 24 31Z"/><path d="M38 25 59 13 61 24 40 31Z"/>
-    <path d="M26 30 10 34 14 43 27 35Z"/><path d="M38 30 54 34 50 43 37 35Z"/></g>
-  <g stroke="#002147" stroke-opacity=".35" stroke-width=".8"><path d="M26 25 4 19"/><path d="M38 25 60 19"/></g>
-  <path d="M32 10.5 36.6 13.2 36.6 18.6 32 21.3 27.4 18.6 27.4 13.2Z" fill="#e9d8a6"/>
-  <path d="M32 21.5 38.2 24.6 38.2 30.4 32 33.5 25.8 30.4 25.8 24.6Z" fill="#e3a52a"/>
-  <path d="M32 21.5 38.2 24.6 32 27.5 25.8 24.6Z" fill="#f2c45a"/>
-  <path d="M32 33 39 37 39 49 32 60 25 49 25 37Z" fill="#e3a52a"/>
-  <g clip-path="url(#apisAbd)" fill="#1c2430"><path d="M24 39.5 32 43.5 40 39.5 40 44 32 48 24 44Z"/><path d="M24 48 32 52 40 48 40 52.5 32 56.5 24 52.5Z"/></g>
-  <path d="M32 33 39 37 32 40.5 25 37Z" fill="#f2c45a" opacity=".7"/>
-  <path d="M32 60 32 63.5" stroke="#e9d8a6" stroke-width="1.6"/>
+  /* A single-line bee seen from above: round head, a long tapered body with two banded stripes, and two leaf wings.
+     One stroke weight, gold on navy, so it reads at 16 px and at poster size. */
+  apis: (size = 40, cls = '', ink = '#e9d8a6', ground = '#002147') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Apis">
+  <g fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 29.5C23.5 30.5 8.6 27.6 8.2 20.4 7.8 13.6 21.4 13.2 32 26.5z" fill="${ink}" fill-opacity=".14"/>
+    <path d="M32 29.5C40.5 30.5 55.4 27.6 55.8 20.4 56.2 13.6 42.6 13.2 32 26.5z" fill="${ink}" fill-opacity=".14"/>
+    <path d="M32 21.6c5.4 0 8 5.6 8 12.4 0 9.6-4.4 16.6-8 23-3.6-6.4-8-13.4-8-23 0-6.8 2.6-12.4 8-12.4z" fill="${ground}"/>
+    <path d="M24.3 36.4c5 2.6 10.4 2.6 15.4 0M26 44.4c4 2 8 2 12 0"/>
+    <path d="M30.6 13.4C29.6 10.2 27.4 8.2 24.4 7.6M33.4 13.4C34.4 10.2 36.6 8.2 39.6 7.6"/>
+  </g>
+  <circle cx="32" cy="16.4" r="3.4" fill="${ink}"/>
 </svg>`,
 };
 

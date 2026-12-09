@@ -30,7 +30,7 @@ function guessKind(e) {
 async function weekCards(mon) {
   const end = addDays(mon, 6);
   const cal = await Graph.events('ag', mon, end);
-  const added = CB().added.filter((e) => e.date >= mon && e.date <= end && !cal.some((c) => c.date === e.date && c.start === e.start && c.subject === e.subject));
+  const added = CB().added.filter((e) => e.date >= mon && e.date <= end && !cal.some((c) => c.id === e.id || (c.date === e.date && c.start === e.start && c.subject === e.subject)));
   const evs = [...cal, ...added].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const ppl = CB().people, out = [], byDay = {};
   for (const e of evs) (byDay[e.date] = byDay[e.date] || []).push(e);
@@ -86,8 +86,8 @@ function cardHTML(c, edit = true) {
   const e = c.ev, L = c.logistics, person = inPerson(e);
   const kind = c.kind === 'Private' ? 'Event' : c.kind;
   const row = (k, v, cls = '') => v ? `<div class="brow ${cls}"><b>${k}:</b><div>${multiHTML(v)}</div></div>` : '';
-  return `<div class="bcard ${c.include ? '' : 'out'}"><div class="bh"><span class="time">${esc(fmtDate(e.date))} · ${esc(timeRange(e.start, e.end))}</span><h3><span class="kind">${esc(kind)}:</span> ${esc(c.kind === 'Private' ? 'Private' : e.subject)}</h3>
-    ${edit ? `<span class="row" style="margin-left:auto"><button class="btn sm gold" data-ced="${e.id}">Edit</button><label class="small" style="color:#fff;display:flex;gap:6px;align-items:center"><input type="checkbox" data-inc="${e.id}" ${c.include ? 'checked' : ''}> In the brief</label></span>` : ''}</div>
+  return `<div class="bcard ${c.include ? '' : 'out'}"><div class="bh"><span class="time">${esc(fmtDate(e.date))} · ${esc(timeRange(e.start, e.end))}</span><h3><span class="kind">${esc(kind)}:</span> ${esc(c.kind === 'Private' ? 'Private' : e.subject)}${e.sample ? ' <span class="smp inv">sample</span>' : ''}</h3>
+    ${edit ? `<span class="row bhact">${outlookPill(e)}<button class="btn sm gold" data-ced="${e.id}">Edit</button>${c.kind !== 'Private' ? `<button class="btn sm ghost" data-agd="${e.id}">${hasAgenda(e.id) ? 'Agenda ✓' : 'Agenda'}</button>${e.date <= today() ? `<button class="btn sm ghost" data-rpt="${e.id}">${AG()[e.id]?.report?.sentAt ? 'Report sent' : 'Refreshment report'}</button>` : ''}` : ''}<label class="small" style="color:#fff;display:flex;gap:6px;align-items:center"><input type="checkbox" data-inc="${e.id}" ${c.include ? 'checked' : ''}> In the brief</label></span>` : ''}</div>
     ${c.kind === 'Private' ? '<div class="bb1"><p class="small muted" style="margin:0">Private. Only the time goes in the brief.</p></div>' : `<div class="bb2"><div>
       ${row('Time', timeRange(e.start, e.end))}${row('Location', e.location || (edit ? '' : ''))}${e.location ? '' : '<div class="brow"><b>Location:</b><div class="muted">None on the calendar</div></div>'}
       ${row('Attendees', c.attendees)}${row('Staff', c.staff)}${!c.staff && edit ? '<div class="brow"><b>Staff:</b><div class="muted">Add who is staffing</div></div>' : ''}</div>
@@ -135,7 +135,8 @@ PAGES.comb = {
   render(el) {
     const nReq = CB().requests.filter((r) => r.status === 'new').length;
     const st = subtabs('comb', [['week', 'Weekly cards'], ['requests', 'Event requests', nReq || '', nReq > 0], ['parking', 'Parking']], 'week');
-    el.innerHTML = phead('comb', markTile('comb'), 'Comb', 'A card for every meeting and event on the AG’s calendar, in the weekly brief’s format: who’s attending, staff, the AG’s role, the topic, and where to park. Edit the cards, then send the brief or download it as a Word file.', `<button class="btn" id="cb-imp">Import a brief</button><button class="btn primary" id="cb-brief">Weekly brief</button>`) + st.html + '<div id="cb-body"></div>';
+    el.innerHTML = phead('comb', markTile('comb'), 'Comb', 'A card for every meeting and event on the AG’s calendar, in the weekly brief’s format: who’s attending, staff, the AG’s role, the topic, and where to park. Make new events here and send them to Outlook, build agendas, send the refreshment report after an event, and send the weekly brief.', `<button class="btn primary" id="cb-new">New event</button><button class="btn" id="cb-imp">Import a brief</button><button class="btn" id="cb-brief">Weekly brief</button>`) + st.html + '<div id="cb-body"></div>';
+    $('#cb-new', el).onclick = () => newEvent({ date: combWeek() > today() ? combWeek() : addDays(today(), 1), onMade: (ev) => { UI.combWeek = weekStart(ev.date); UI.sub.comb = 'week'; } });
     $('#cb-imp', el).onclick = importBrief;
     $('#cb-brief', el).onclick = () => openBrief();
     CBP[st.cur]($('#cb-body', el));
@@ -145,10 +146,8 @@ const CBP = {};
 const combWeek = () => UI.combWeek || ([0, 5, 6].includes(new Date().getDay()) ? addDays(weekStart(today()), 7) : weekStart(today()));
 CBP.week = async (el) => {
   const mon = combWeek();
-  el.innerHTML = `<div class="filters"><button class="btn" id="cb-prev">‹ Previous week</button><div class="serif" style="font-size:22px;color:var(--navy);padding:6px 4px">Week of ${esc(fmtDate(mon, { month: 'long', day: 'numeric', year: 'numeric' }))}</div><button class="btn" id="cb-next">Next week ›</button><button class="btn sm" id="cb-today">This week</button><button class="btn sm" onclick="window.print()">Print cards</button></div><div id="cb-cards"><p class="muted">Reading the AG’s calendar…</p></div>`;
-  $('#cb-prev', el).onclick = () => { UI.combWeek = addDays(mon, -7); render(); };
-  $('#cb-next', el).onclick = () => { UI.combWeek = addDays(mon, 7); render(); };
-  $('#cb-today', el).onclick = () => { UI.combWeek = null; render(); };
+  el.innerHTML = `<div class="filters">${weekNav(mon)}<span style="flex:1"></span><button class="btn sm" onclick="window.print()">Print cards</button></div><div id="cb-cards"><p class="muted">Reading the AG’s calendar…</p></div>`;
+  $$('[data-wk]', el).forEach((b) => b.onclick = () => { UI.combWeek = +b.dataset.wk ? addDays(mon, +b.dataset.wk) : null; render(); });
   const cards = await weekCards(mon);
   UI.combCards = cards;
   const sent = CB().sent.find((s) => s.week === mon);
@@ -156,6 +155,8 @@ CBP.week = async (el) => {
   $('#cb-cards', el).innerHTML = (sent ? `<div class="demo-banner">Brief sent ${esc(fmtDate(sent.date))} to ${esc(sent.to)}.</div>` : '') + (noPark ? `<div class="demo-banner">${ICON.parking} <b>${plural(noPark, 'event')} without parking.</b> Call the host and add it before the brief goes out.</div>` : '') + (cards.length ? cards.map((c) => cardHTML(c)).join('') : '<div class="empty">Nothing on the AG’s calendar this week. Import a brief to fill it in.</div>');
   $$('[data-ced]', el).forEach((b) => b.onclick = () => editCard(cards.find((c) => c.ev.id === b.dataset.ced)));
   $$('[data-inc]', el).forEach((i) => i.onchange = () => { const c = cards.find((x) => x.ev.id === i.dataset.inc); saveCard(c, { include: i.checked }); render(); });
+  $$('[data-agd]', el).forEach((b) => b.onclick = () => openAgenda(cards.find((c) => c.ev.id === b.dataset.agd).ev, 'event'));
+  $$('[data-rpt]', el).forEach((b) => b.onclick = () => openReport(cards.find((c) => c.ev.id === b.dataset.rpt).ev, 'event'));
 };
 function saveCard(c, patch = {}) {
   CB().cards[c.ev.id] = Object.assign({ include: c.include, kind: c.kind, attendees: c.attendees, staff: c.staff, role: c.role, topic: c.topic, parking: c.parking, logistics: c.logistics }, CB().cards[c.ev.id] || {}, patch);
@@ -163,25 +164,25 @@ function saveCard(c, patch = {}) {
 }
 function editCard(c) {
   const e = c.ev, ta = (id, l, v, h = '', rows = 3) => `<div class="field"><label for="ce-${id}">${l}</label><textarea id="ce-${id}" rows="${rows}" style="min-height:${rows * 26 + 20}px">${esc(v || '')}</textarea>${h ? `<div class="hint">${h}</div>` : ''}</div>`;
-  const md = modal({ title: e.subject, wide: true, body: `<p class="small muted">${esc(fmtLong(e.date))} · ${esc(timeRange(e.start, e.end))} · ${esc(e.location || 'no location')}${e.imported ? ' · from an imported brief' : e.request ? ' · from a public request' : ''}</p>
+  const md = modal({ title: e.subject, wide: true, body: `<p class="small muted">${esc(fmtLong(e.date))} · ${esc(timeRange(e.start, e.end))} · ${esc(e.location || 'no location')}${e.imported ? ' · from an imported brief' : e.request ? ' · from a public request' : e.created ? ` · made in Apis${e.outlook?.status === 'in' ? ', in Outlook' : ', not in Outlook yet'}` : ''}</p>
     <div class="grid2"><div>
       <div class="field"><label for="ce-kind">Type</label><select id="ce-kind">${KINDS.map((k) => `<option ${k === c.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
-      ${e.imported || e.request ? `<div class="grid2"><div class="field"><label for="ce-subj">Title</label><input id="ce-subj" value="${esc(e.subject)}"></div><div class="field"><label for="ce-loc">Location</label><input id="ce-loc" value="${esc(e.location || '')}"></div></div>` : ''}
+      ${e.imported || e.request || e.created ? `<div class="grid2"><div class="field"><label for="ce-subj">Title</label><input id="ce-subj" value="${esc(e.subject)}"></div><div class="field"><label for="ce-loc">Location</label><input id="ce-loc" value="${esc(e.location || '')}"></div></div>` : ''}
       ${ta('att', 'Attendees', c.attendees, 'Names, or one person per line as “Name, title”. Titles are remembered for next time.', 4)}
       ${ta('staff', 'Staff', c.staff, 'Who from the office is going, e.g. Daniel Burton, Alexander Hill', 1)}
       ${ta('role', 'Role', c.role, 'The AG’s part. Start a line with “- ” for a bullet.', 4)}
       ${ta('topic', 'Topic', c.topic, '', 2)}
     </div><div>
-      <div class="field parkfield"><label for="ce-parking">${ICON.parking} Parking</label><textarea id="ce-parking" rows="2" placeholder="Where to drop off, where to park, gate code or pass, who meets the car">${esc(c.parking || '')}</textarea><div class="hint">Saved for this location, so it fills in next time.</div></div>
+      <div class="field parkfield"><label for="ce-parking">${ICON.parking} Parking</label><textarea id="ce-parking" rows="2" placeholder="Where to drop off, where to park, which pass, who meets the car">${esc(c.parking || '')}</textarea><div class="hint">Saved for this location, so it fills in next time. Don’t write gate or door codes here.</div></div>
       ${L_FIELDS.map(([k, l]) => `<div class="field"><label for="ce-${k}">${l}</label>${k === 'notes' ? `<textarea id="ce-${k}">${esc(c.logistics[k] || '')}</textarea>` : `<input id="ce-${k}" ${k === 'arrive' || k === 'leave' ? 'type="time"' : ''} value="${esc(c.logistics[k] || '')}">`}</div>`).join('')}</div></div>`,
-    foot: `<button class="btn primary" data-save>Save card</button><button class="btn" data-reset>${e.imported || e.request ? 'Remove from Comb' : 'Reset to calendar'}</button><button class="btn" data-x>Cancel</button>` });
+    foot: `<button class="btn primary" data-save>Save card</button><button class="btn" data-reset>${e.imported || e.request || e.created ? 'Remove from Comb' : 'Reset to calendar'}</button><button class="btn" data-x>Cancel</button>` });
   $('[data-reset]', md.el).onclick = async () => {
-    if (e.imported || e.request) { if (!(await confirmBox('Remove this event from Comb?', 'Remove'))) return; CB().added = CB().added.filter((x) => x.id !== e.id); }
+    if (e.imported || e.request || e.created) { if (!(await confirmBox('Remove this event from Comb?', 'Remove'))) return; CB().added = CB().added.filter((x) => x.id !== e.id); }
     delete CB().cards[e.id]; Store.save(); md.close(); render();
   };
   $('[data-save]', md.el).onclick = () => {
     const v = (k) => $('#ce-' + k, md.el).value.trim();
-    if (e.imported || e.request) { const a = CB().added.find((x) => x.id === e.id); if (a) { a.subject = v('subj') || a.subject; a.location = v('loc'); } }
+    if (e.imported || e.request || e.created) { const a = CB().added.find((x) => x.id === e.id); if (a) { a.subject = v('subj') || a.subject; a.location = v('loc'); } }
     for (const l of lines(v('att'))) { const m = l.match(/^([^,]+),\s*(.+)$/); if (m && m[1].split(' ').length <= 5) CB().people[m[1].trim()] = { title: m[2].trim() }; }
     const parking = v('parking');
     if (parking && e.location) CB().parking[placeKey(e.location)] = parking;
@@ -271,8 +272,8 @@ CBP.requests = async (el) => {
   const url = DB().settings.requestFormUrl || new URL('request.html', location.href).href;
   el.innerHTML = `<div class="card"><div class="spread"><div><h2>The request form</h2><p class="desc">Groups ask for the Attorney General here. Its questions match the card (role, topic, attendees, parking), so an accepted request becomes a finished card with one click. Put it on the public website with the embed code.</p></div>
     <div class="row"><a class="btn primary" href="request.html" target="_blank" rel="noopener">Open the form</a><button class="btn" id="rq-link">Copy link</button><button class="btn" id="rq-embed">Copy embed code</button></div></div></div>
-    ${rs.length ? rs.map((r) => { const d = r.data; return `<div class="card tight"><div class="spread"><div><h3 style="margin:0">${esc(d.eventName)}</h3><div class="small muted">${esc(d.reqOrg || d.reqName)} · ${esc(fmtLong(d.date))} · ${esc(timeRange(d.start, d.end))} · ${esc(d.location)}${r.sample ? ' · sample' : ''}</div></div>
-      <div class="row">${r.status === 'new' ? `<button class="btn sm" data-rv="${r.id}">Details</button><button class="btn sm primary" data-acc="${r.id}">Add to Comb</button><button class="btn sm" data-rep="${r.id}">Reply</button><button class="btn sm" data-dec="${r.id}">Decline</button>` : `<span class="pill ${r.status === 'added' ? 'ok' : 'muted'}">${r.status === 'added' ? 'In Comb' : esc(r.status)}</span>${r.status === 'added' ? `<button class="btn sm" data-ics="${r.id}">Calendar file (.ics)</button>` : ''}`}</div></div>
+    ${rs.length ? rs.map((r) => { const d = r.data; return `<div class="card tight"><div class="spread"><div><h3 style="margin:0">${esc(d.eventName)}</h3><div class="small muted">${esc(d.reqOrg || d.reqName)} · ${esc(fmtLong(d.date))} · ${esc(timeRange(d.start, d.end))} · ${esc(d.location)}${S(r)}</div></div>
+      <div class="row">${r.status === 'new' ? `<button class="btn sm" data-rv="${r.id}">Details</button><button class="btn sm primary" data-acc="${r.id}">Add to Comb</button><button class="btn sm" data-rep="${r.id}">Reply</button><button class="btn sm" data-dec="${r.id}">Decline</button>` : `<span class="pill ${r.status === 'added' ? 'ok' : 'muted'}">${r.status === 'added' ? 'In Comb' : esc(r.status)}</span>${r.status === 'added' ? (() => { const ev = CB().added.find((x) => x.id === 'req-' + r.id); return ev ? outlookPill(ev) : ''; })() : ''}`}</div></div>
       <div class="small"><b>Role requested:</b> ${esc(d.role)}${d.roleDetail ? ` · ${esc(d.roleDetail)}` : ''}${d.topic ? ` · <b>Topic:</b> ${esc(d.topic)}` : ''}</div>
       <div class="small"><b>Parking:</b> ${d.parking ? esc(d.parking) : '<span style="color:var(--red)">not given</span>'}</div></div>`; }).join('') : '<div class="empty">No requests yet. They appear here as people submit the form.</div>'}`;
   $('#rq-link', el).onclick = () => copyText(url);
@@ -282,28 +283,21 @@ CBP.requests = async (el) => {
   $$('[data-acc]', el).forEach((b) => b.onclick = () => { acceptRequest(find(b.dataset.acc)); });
   $$('[data-rep]', el).forEach((b) => b.onclick = () => { const r = find(b.dataset.rep), d = r.data; Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${DB().settings.agName.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${DB().settings.agName} to ${d.eventName} on ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}. \n\n${DB().settings.myName}\nOffice of the Utah Attorney General` }); });
   $$('[data-dec]', el).forEach((b) => b.onclick = async () => { const r = find(b.dataset.dec), d = r.data; if (!(await confirmBox('Mark this request declined and open a polite reply?', 'Decline'))) return; r.status = 'declined'; Store.save(); Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${DB().settings.agName.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${DB().settings.agName} to ${d.eventName}. Unfortunately, his schedule won't allow him to attend this time. We appreciate your thinking of him and hope you'll keep us in mind for future events.\n\nBest regards,\n${DB().settings.myName}\nOffice of the Utah Attorney General` }); render(); });
-  $$('[data-ics]', el).forEach((b) => b.onclick = () => { const r = find(b.dataset.ics); download(`${r.data.eventName.replace(/[^\w ]+/g, '').slice(0, 50)}.ics`, icsFor(r), 'text/calendar'); });
 };
 function acceptRequest(r) {
   const d = r.data, id = 'req-' + r.id;
   CB().added = CB().added.filter((x) => x.id !== id);
-  CB().added.push({ id, date: d.date, start: d.start, end: d.end, subject: d.eventName, location: d.location, attendees: [], body: '', kind: d.kind || 'Event', request: true });
+  const contactLine = [d.reqName, d.reqOrg, d.reqPhone, d.reqEmail].filter(Boolean).join(', ');
+  const ev = { id, date: d.date, start: d.start, end: d.end, subject: d.eventName, location: d.location, attendees: [], kind: d.kind || 'Event', request: true, created: true, cal: 'ag', outlook: { status: 'pending' }, body: evBody({ role: [d.role, d.roleDetail].filter(Boolean).join(' - '), topic: d.topic, parking: d.parking, notes: [`Requested by ${contactLine}`, d.attendees && `Attendees: ${d.attendees}`, d.notes].filter(Boolean).join('\n') }) };
+  CB().added.push(ev);
   const contact = [d.reqName, d.reqOrg, d.reqPhone, d.reqEmail].filter(Boolean).join(', ');
   CB().cards[id] = { include: true, kind: d.kind || 'Event', attendees: d.attendees || '', staff: '', role: [d.role, d.roleDetail].filter(Boolean).join('\n'), topic: d.topic || '', parking: d.parking || CB().parking[placeKey(d.location)] || '', logistics: { contact, dress: d.dress || '', press: d.press || '', notes: d.notes || '' } };
   if (d.parking && d.location) CB().parking[placeKey(d.location)] = d.parking;
   r.status = 'added'; Store.save();
   UI.combWeek = weekStart(d.date);
-  modal({ title: 'Added to Comb', body: `<p><b>${esc(d.eventName)}</b> is now a card for the week of ${esc(fmtDate(weekStart(d.date), { month: 'long', day: 'numeric' }))}, with the role, topic, attendees, parking and day-of contact filled in.</p><p class="small">Until Apis can write to the AG’s calendar, download the calendar file and add it to the AG’s calendar (or forward it to the scheduler).</p>`, foot: `<button class="btn primary" data-ics2>Download calendar file (.ics)</button><button class="btn" data-see>See the card</button>` });
-  $('[data-ics2]').onclick = () => download(`${d.eventName.replace(/[^\w ]+/g, '').slice(0, 50)}.ics`, icsFor(r), 'text/calendar');
-  $('[data-see]').onclick = () => { $('.scrim')?.remove(); UI.sub.comb = 'week'; render(); };
+  toast(`${d.eventName} is now a card for the week of ${fmtDate(weekStart(d.date), { month: 'long', day: 'numeric' })}`);
+  pushToOutlook(ev, () => render());
 }
-function icsFor(r) {
-  const d = r.data, dt = (day, t) => day.replace(/-/g, '') + 'T' + (t || '09:00').replace(':', '') + '00';
-  const escI = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => '\\' + c);
-  const desc = [`Requested by ${d.reqName}${d.reqOrg ? ', ' + d.reqOrg : ''} (${d.reqEmail}${d.reqPhone ? ', ' + d.reqPhone : ''})`, `Role: ${d.role}${d.roleDetail ? ' - ' + d.roleDetail : ''}`, d.topic && `Topic: ${d.topic}`, d.attendees && `Attendees: ${d.attendees}`, `Parking: ${d.parking || 'not given'}`, d.notes].filter(Boolean).join('\n');
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Apis//Comb//EN', 'BEGIN:VEVENT', `UID:${r.id}@apis`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART;TZID=America/Denver:${dt(d.date, d.start)}`, `DTEND;TZID=America/Denver:${dt(d.date, d.end || addMin(d.start || '09:00', 60))}`, `SUMMARY:${escI(d.eventName)}`, `LOCATION:${escI(d.location)}`, `DESCRIPTION:${escI(desc)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-}
-
 /* ---------- parking by place ---------- */
 CBP.parking = (el) => {
   const P = CB().parking;
@@ -317,14 +311,15 @@ CBP.parking = (el) => {
 
 DEMOS.comb = {
   title: 'Comb',
-  load() { Object.assign(CB().people, samplePeople()); if (!CB().requests.some((r) => r.sample)) CB().requests.push(...sampleRequests()); },
   steps: () => {
     const demo = { ev: { id: 'demo', date: addDays(weekStart(today()), 7), start: '11:30', end: '13:00', subject: 'Ogden Rotary Club luncheon', location: 'Eccles Conference Center, Ogden' }, include: true, kind: 'Event', edited: true, attendees: 'Dana Whitlock (sample), President, Ogden Rotary Club\nAbout 80 club members', staff: 'Alexander Hill', role: '15-minute remarks, then Q&A:\n- Scams targeting seniors\n- One tip they can use today', topic: 'Protecting seniors from scams', parking: 'Reserved spot by the north doors; give the AG’s name at the gate', logistics: { arrive: '11:20', leave: '10:30', drive: '50 min from House (38.8 mi)', contact: 'Marcus Feld (sample), (801) 555-0100' } };
     return [
       ['Cards in the brief’s format', 'Apis + Outlook calendar', `<p>Every event on the AG's calendar becomes a card with the same parts as the weekly brief: type, time, location, attendees, staff, role and topic. Lines like “Staff:” or “Role:” in the invite fill in automatically.</p>${cardHTML(demo, false)}`],
       ['Parking is never a guess', 'You', `<p>Every in-person card shows parking in its own bar, and flags it in red until you add it. Once you write parking for a place, it fills in the next time the AG goes there.</p>`],
       ['Import last week’s brief', 'You', `<p><b>Import a brief</b> reads the Word brief (or pasted text) and turns each entry into a card, so you can start from what the scheduler already sent.</p>`],
-      ['Requests from the public site', 'Requester → Apis', `<p>Groups fill out the request form on the public website. Its questions match the card, so <b>Add to Comb</b> makes a finished card (role, topic, attendees, parking, day-of contact) and a calendar file for the AG’s calendar.</p>`],
+      ['Make events here; they go to Outlook', 'You → Outlook', `<p><b>New event</b> takes the title, time, place, invitees, staff, role, topic and parking, then puts it on the AG’s calendar (or yours) in Outlook, with a Teams link if you want one. Until Microsoft 365 is connected, it opens in Outlook ready to save. The card is in Comb right away.</p>`],
+      ['Requests from the public site', 'Requester → Apis', `<p>Groups fill out the request form on the public website. Its questions match the card, so <b>Add to Comb</b> makes a finished card (role, topic, attendees, parking, day-of contact) and sends the event to the AG’s calendar.</p>`],
+      ['Agenda before, report after', 'You', `<p><b>Agenda</b> on any card builds a timed agenda from a template. After the event, <b>Refreshment report</b> sends the executive assistant the roll and the agenda to approve using the purchase card for refreshments.</p>`],
       ['Send the brief', 'Apis + Outlook', `<p><b>Weekly brief</b> lays out every included card exactly like the Word brief, by day. Send it from Outlook, copy it, or download it as a Word file.</p>`],
     ];
   },

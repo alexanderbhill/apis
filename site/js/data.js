@@ -1,5 +1,6 @@
-/* Apis starting data, known places, and the sample data the Demo buttons load. Sample people, schools' contacts and
-   events are made up for the demo and are marked as sample wherever they appear. */
+/* Apis starting data, known places, and the sample data. Sample data is one site-wide switch (masthead or Apiary):
+   on, every tab is filled at once; off, every tab is emptied of it. Sample people, schools' contacts and events are
+   made up and carry a "sample" label wherever they appear. */
 'use strict';
 const DEFAULTS = {
   settings: {
@@ -7,7 +8,7 @@ const DEFAULTS = {
     homeLabel: 'House', homePlace: 'House (Cottonwood Heights)',
     mileageWorkbook: '2026 AG Mileage Log', mileageSheetPattern: '{Month}', mileageColumns: 'Date, Start, Destination, Purpose, Miles',
     combTo: '', combCc: '', sacName: "Utah Attorney General's Student Advisory Council",
-    permissionEmail: 'abhill@agutah.gov', mapsEmbedKey: '',
+    permissionEmail: 'abhill@agutah.gov', mapsEmbedKey: '', eaName: '', eaEmail: '', cardHolder: 'Alexander Hill',
     updateTemplate: '',
     sacSignature: 'Alexander Hill\nStudent Advisory Council Coordinator\nOffice of the Utah Attorney General',
     photoRoot: 'AG Photo Repository / 2026 Photos', publicFormUrl: '', requestFormUrl: '',
@@ -15,8 +16,9 @@ const DEFAULTS = {
   sample: {},
   retinue: { checks: {}, notes: '' },
   sac: { members: [], applications: [], projects: [], graded: [], schools: [], roll: {}, slips: [], sentReminders: {}, seenMail: [] },
-  swarm: { vehicle: null, service: [], logged: [], places: {}, overrides: {}, gmiles: {}, howto: {} },
+  swarm: { vehicle: null, service: [], logged: [], places: {}, overrides: {}, gmiles: {}, howto: {}, checks: {} },
   comb: { cards: {}, people: {}, parking: {}, added: [], requests: [], sent: [] },
+  agendas: {},
   pollen: { done: {} },
   nectar: { contacts: [], thanks: [] },
 };
@@ -95,7 +97,9 @@ function sampleCalendar() {
     [-1, '10:00', 'Spanish Fork city leaders roundtable', 'Spanish Fork Library, 49 S Main St, Spanish Fork'],
   ].map(([n, s, subj, loc]) => ev(d(t, n), s, addHour(s), subj, loc));
   // my calendar: Student Advisory Council meetings (monthly, on a Wednesday, at the Capitol)
+  const pastMeets = []; for (let k = 0; k < 10; k++) { const d0 = parseYmd(schoolYearStart(t)); const day = thirdWednesday(d0.getFullYear(), d0.getMonth() + k); if (day >= t) break; pastMeets.push(ev(day, '16:30', '17:30', 'Student Advisory Council monthly meeting', 'Utah State Capitol, Capitol Boardroom', [], 'Agenda: legacy project updates; guest speaker.')); }
   const mine = [
+    ...pastMeets,
     ev(nextSacMeeting(t), '16:30', '17:30', 'Student Advisory Council monthly meeting', 'Utah State Capitol, Capitol Boardroom', [], 'Agenda: legacy project check-ins; guest speaker from the Consumer Protection Division.'),
     ev(nextSacMeeting(addDays(nextSacMeeting(t), 7)), '16:30', '17:30', 'Student Advisory Council monthly meeting', 'Utah State Capitol, Capitol Boardroom', [], 'Agenda: mock legislative hearing prep.'),
   ];
@@ -125,17 +129,17 @@ function sampleSac() {
     answers: { why: 'I want to learn how state government protects people and bring that back to my school. (sample answer)', leaderWhy: i % 3 === 0 ? 'I lead my school’s student government and would make sure every member, including those joining virtually, has a voice. (sample answer)' : '' },
   }));
   const meet = nextSacMeeting(t);
-  const mail = (i, subj, body, n = -2, attach) => ({ id: 'mail-' + uid(), from: members[i].email, fromName: members[i].name, subject: subj, body, date: addDays(t, n), attachment: attach || null, sample: true });
+  const mail = (i, subj, body, n = -2, attach) => ({ id: 'mail-sample-' + i, from: members[i].email, fromName: members[i].name, subject: subj, body, date: addDays(t, n), attachment: attach || null, sample: true });
   const inbox = [
-    { id: 'mail-slip', from: 'parent.' + emailOf(SAMPLE_STUDENTS[3][0]), fromName: 'Parent of ' + SAMPLE_STUDENTS[3][0].split(' ')[0], subject: 'Signed permission form', body: 'Attached is the signed permission form for my son. Thank you!', date: addDays(t, -1), attachment: { name: 'Permission form - signed.pdf', text: '' }, sample: true },
+    { id: 'mail-sample-slip', from: 'parent.' + emailOf(SAMPLE_STUDENTS[3][0]), fromName: 'Parent of ' + SAMPLE_STUDENTS[3][0].split(' ')[0], subject: 'Signed permission form', body: 'Attached is the signed permission form for my son. Thank you!', date: addDays(t, -1), attachment: { name: 'Permission form - signed.pdf', text: '' }, sample: true },
     mail(0, 'Legacy project proposal: Herriman Scam Shield', `Here is my legacy project proposal.\n\nTitle: Herriman Scam Shield\nProblem: Seniors in Herriman are getting text and phone scams, and my grandpa almost lost $2,000 last spring.\nPlan: Partner with the Herriman senior center and the AG's Consumer Protection Division to run three 45-minute workshops in February and March, with a one-page handout in English and Spanish.\nGoal: Reach 75 seniors, and survey them before and after to see if they can spot the five most common scams.\nTimeline: Feb: book the room and make the handout. Mar: run workshops. Apr: report results to the council.\nHelp I need: a speaker from Consumer Protection for at least one workshop.`, -4),
     mail(3, 'my legacy project', `Hi, my project idea is to make an Instagram account about online safety for teens. I will post tips.`, -2),
     mail(8, 'Legacy Project - Mia Patel and Lucas Fernandez', `Attached is our joint legacy project proposal for the Student Advisory Council. Lucas Fernandez (lucas.fernandez@students.example.org) is my partner.`, -1, { name: 'Patel-Fernandez Legacy Proposal.docx', text: `Project: Know Your Rights Before You Drive.\nWe will build a 20-minute presentation for driver's ed classes at Bingham and Viewmont about what to do in a traffic stop, car crash reporting, and car-buying scams. We will ask the AG's office to review the content. We will present to at least four driver's ed classes by May and collect feedback forms. Materials: slides, a QR code to a one-page guide.` }),
   ];
   const graded = [
-    { id: 'g1', title: 'Cyberbullying peer mentors (2025)', grade: 'A', text: 'Train 12 peer mentors at two junior highs to recognize cyberbullying, with a counselor partner and a pre/post survey.', comments: 'Strong, specific partner and a clear way to measure success. Lock in your counselor contact this month and set dates for both trainings. Think about how the program continues after you graduate: who takes it over?' },
-    { id: 'g2', title: 'Social media awareness posts (2025)', grade: 'C', text: 'Post online safety tips on a new Instagram account.', comments: 'Good topic, but this needs more shape. Who exactly is the audience, and how will you reach them beyond your own followers? Set a number goal (posts, reach, a partner school) and a timeline. Consider partnering with a school counselor or the AG’s Internet Crimes Against Children unit to make the content trustworthy.' },
-    { id: 'g3', title: 'Food drive for crime victims shelter (2025)', grade: 'B', text: 'Collect canned food at my high school for a shelter that serves victims of domestic violence.', comments: 'Meaningful cause and a doable plan. Connect it more directly to the AG office’s work: could you add a short awareness piece about victim resources? Confirm with the shelter what they actually need most before you start collecting.' },
+    { id: 'g1', sample: true, title: 'Cyberbullying peer mentors (2025)', grade: 'A', text: 'Train 12 peer mentors at two junior highs to recognize cyberbullying, with a counselor partner and a pre/post survey.', comments: 'Strong, specific partner and a clear way to measure success. Lock in your counselor contact this month and set dates for both trainings. Think about how the program continues after you graduate: who takes it over?' },
+    { id: 'g2', sample: true, title: 'Social media awareness posts (2025)', grade: 'C', text: 'Post online safety tips on a new Instagram account.', comments: 'Good topic, but this needs more shape. Who exactly is the audience, and how will you reach them beyond your own followers? Set a number goal (posts, reach, a partner school) and a timeline. Consider partnering with a school counselor or the AG’s Internet Crimes Against Children unit to make the content trustworthy.' },
+    { id: 'g3', sample: true, title: 'Food drive for crime victims shelter (2025)', grade: 'B', text: 'Collect canned food at my high school for a shelter that serves victims of domestic violence.', comments: 'Meaningful cause and a doable plan. Connect it more directly to the AG office’s work: could you add a short awareness piece about victim resources? Confirm with the shelter what they actually need most before you start collecting.' },
   ];
   const applications = [
     { id: 'a1', submitted: addDays(t, -3), status: 'pending', sample: true, data: { firstName: 'Jacob', lastName: 'Sorensen', email: 'jacob.sorensen@students.example.org', phone: '(435) 555-0142', birthdate: '2009-03-14', street: '100 Sample St', city: 'Cedar City', zip: '84720', school: 'Cedar High School', schoolCity: 'Cedar City', grade: 'Junior', parentName: 'Karen Sorensen', parentEmail: 'karen.s@example.com', parentPhone: '(435) 555-0198', slip: { name: 'Sorensen permission.pdf' }, slipLater: false, agree: true, attend: 'Virtually', why: 'I want to be a prosecutor someday and want to help my school learn about online scams.', passion: 'Mock trial and debate.', helped: 'I tutor middle schoolers in math every week.', accomplishment: 'Taking my mock trial team to state.', heard: 'My government teacher', leader: 'Yes', leaderWhy: 'I would set up a group chat and agenda so virtual members can take part fully.' } },
@@ -152,15 +156,15 @@ function sampleSac() {
     const d0 = parseYmd(start); const y = d0.getFullYear(), m = d0.getMonth() + k;
     const date = thirdWednesday(y, m); if (date >= t) break;
     const key = date.slice(0, 7), st = {};
-    members.forEach((mm, i) => { const r = (i * 7 + k * 3) % 11; st[mm.id] = r === 0 ? 'A' : r === 1 ? 'E' : (i === 6 || i === 7) ? 'V' : 'P'; });
+    members.forEach((mm, i) => { const r = (i * 7 + k * 3) % 11; st[mm.id] = r === 0 || r === 1 ? 'A' : (i === 6 || i === 7) ? 'V' : 'P'; });
     roll[key] = { date, s: st, sample: true };
   }
   return { members, inbox, graded, applications, schools, roll };
 }
 function sampleSwarm() {
   return {
-    vehicle: { name: 'AG vehicle', year: '2024', make: 'Chevrolet', model: 'Tahoe', plate: 'Sample-123', vin: '', fuelCard: 'WEX card in the glovebox', regExpires: addDays(today(), 41), insurance: 'State Risk Management, card in the glovebox', odometer: 18240, oilEvery: 5000, oilLast: 15100, tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), parkedAt: 'Capitol east parking garage', notes: 'Keep the go-bag in the rear cargo bin. Parking pass in the visor.', sample: true },
-    service: [{ id: 'sv1', date: addDays(today(), -60), what: 'Oil change and tire rotation', odometer: 15100, cost: '', where: 'Approved by the VSC; done at the contracted shop', sample: true }],
+    vehicle: { name: 'AG vehicle', year: '2024', make: 'Chevrolet', model: 'Tahoe', color: 'Black', plate: 'SAMPLE1', fo: '', regExpires: addDays(today(), 41), insurance: 'State Risk Management (card in the glovebox)', odometer: 18240, nextMiles: 20100, nextDate: addDays(today(), 50), tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), parkedAt: 'Capitol east parking garage', keys: 'One set with the aide, a spare with the chief of staff', notes: 'Keep the go-bag in the rear cargo bin. Parking pass in the visor.', sample: true },
+    service: [{ id: 'sv1', date: addDays(today(), -60), what: 'Oil change', odometer: 15100, cost: '', where: 'Set up through the VSC at the contracted shop', sample: true }, { id: 'sv2', date: addDays(today(), -12), what: 'Fuel', odometer: 17850, gallons: 19.4, where: 'State fuel site', sample: true }, { id: 'sv3', date: addDays(today(), -3), what: 'Fuel', odometer: 18240, gallons: 21.2, where: 'State fuel site', sample: true }],
   };
 }
 function samplePeople() {
@@ -185,4 +189,35 @@ function sampleContacts() {
     { id: 'c2', name: 'Sen. Example Two (sample)', role: 'Utah Senate', district: 'SD 00', spouse: 'Jordan', birthday: md(6), email: '', notes: '', sample: true },
     { id: 'c3', name: 'Mayor Example Three (sample)', role: 'Mayor', district: '', spouse: '', birthday: md(20), email: '', notes: '', sample: true },
   ];
+}
+
+/* ---------- the sample switch ----------
+   loadSamples adds sample data to every tab without touching your own entries; clearSamples takes it all out again. */
+function loadSamples(d) {
+  const sac = sampleSac(), sw = sampleSwarm(), keepMine = (arr) => (arr || []).filter((x) => !x.sample);
+  d.sac.members = [...keepMine(d.sac.members), ...sac.members];
+  d.sac.applications = [...keepMine(d.sac.applications), ...sac.applications];
+  d.sac.schools = [...keepMine(d.sac.schools), ...sac.schools];
+  d.sac.graded = [...keepMine(d.sac.graded), ...sac.graded];
+  for (const [k, r] of Object.entries(sac.roll)) if (!d.sac.roll[k]) d.sac.roll[k] = r;
+  d.sample = { inbox: sac.inbox };
+  d.sac.seenMail = (d.sac.seenMail || []).filter((id) => !String(id).startsWith('mail-sample'));
+  d.sac.projects = keepMine(d.sac.projects);
+  if (!d.swarm.vehicle) { d.swarm.vehicle = sw.vehicle; d.swarm.service = [...keepMine(d.swarm.service), ...sw.service]; }
+  Object.assign(d.comb.people, samplePeople());
+  d.comb.requests = [...keepMine(d.comb.requests), ...sampleRequests()];
+  d.nectar.contacts = [...keepMine(d.nectar.contacts), ...sampleContacts()];
+  setTimeout(() => typeof scanInbox === 'function' && scanInbox().then(() => typeof render === 'function' && document.getElementById('page') && render()), 0); // turn the sample inbox into project tiles
+}
+function clearSamples(d) {
+  const keep = (a) => (a || []).filter((x) => !x.sample);
+  const sampleIds = new Set(d.sac.members.filter((m) => m.sample).map((m) => m.id));
+  d.sac.members = keep(d.sac.members); d.sac.applications = keep(d.sac.applications); d.sac.schools = keep(d.sac.schools);
+  d.sac.projects = keep(d.sac.projects); d.sac.graded = keep(d.sac.graded);
+  for (const k of Object.keys(d.sac.roll)) { const r = d.sac.roll[k]; if (r.sample) delete d.sac.roll[k]; else for (const id of sampleIds) delete r.s[id]; }
+  if (d.swarm.vehicle?.sample) d.swarm.vehicle = null;
+  d.swarm.service = keep(d.swarm.service); d.comb.requests = keep(d.comb.requests); d.nectar.contacts = keep(d.nectar.contacts);
+  for (const k of Object.keys(d.comb.people)) if (k.includes('(sample)')) delete d.comb.people[k];
+  for (const k of Object.keys(d.agendas || {})) if (d.agendas[k].sample) delete d.agendas[k];
+  d.sample = {};
 }

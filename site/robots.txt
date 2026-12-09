@@ -1,0 +1,6 @@
+# Apis is not for search engines. Every page and file is sent with "X-Robots-Tag: noindex, nofollow"
+# (see _headers) and a robots meta tag, which is what keeps it out of search results.
+# Crawling stays allowed on purpose: a crawler that is blocked here never sees the noindex instruction,
+# and link-preview bots (Teams, Slack, iMessage) need to read the page to show its preview image.
+User-agent: *
+Allow: /

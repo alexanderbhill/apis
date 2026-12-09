@@ -22,6 +22,7 @@ const schoolYearStart = (s) => { const d = parseYmd(s); const y = d.getMonth() >
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 const firstName = (n) => String(n || '').replace(/ \(sample\)/, '').trim().split(/\s+/)[0];
 const joinNames = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : (a[0] || '');
+const S = (x) => x && x.sample ? ' <span class="smp">sample</span>' : ''; // the one label every sample item carries
 const folderDate = (s) => { const d = parseYmd(s); return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${String(d.getFullYear()).slice(2)}`; };
 
 /* ---------- saved data ----------
@@ -42,19 +43,25 @@ const Store = {
     delete d.settings.sacShort; delete d.sac.excusals; delete d.sac.meetings; delete d.sac.outreach;
     if (d.swarm.vehicles) { if (!d.swarm.vehicle && d.swarm.vehicles[0]) d.swarm.vehicle = d.swarm.vehicles[0]; delete d.swarm.vehicles; delete d.swarm.fuel; }
     for (const m of d.sac.members || []) delete m.attendance;
+    for (const r of Object.values(d.sac.roll || {})) for (const [k, v] of Object.entries(r.s || {})) if (v === 'E') r.s[k] = 'A'; // "excused" is no longer used
+    if (d.nectar) delete d.nectar.follow;
+    if (d.swarm.vehicle) { delete d.swarm.vehicle.vin; delete d.swarm.vehicle.fuelCard; }
+    if (d.sampleMode === undefined) { d.sampleMode = true; loadSamples(d); } // first visit: sample data everywhere, at once
   },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode: keep in memory */ } },
   reset() { try { localStorage.removeItem(KEY); } catch {} this.load(); },
 };
 const DB = () => Store.data;
+/* Sample data is all or nothing: one switch (masthead, or Apiary → Your data) fills or empties every tab together. */
+function setSampleMode(on) { const d = DB(); d.sampleMode = on; if (on) loadSamples(d); else clearSamples(d); Store.save(); render(); toast(on ? 'Sample data is on in every tab. Each sample item is labeled.' : 'Sample data removed from every tab. Your own entries stay.'); }
 
 /* ---------- toast + dialogs ---------- */
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
-function modal({ title, body, foot = '', wide = false, onClose }) {
+function modal({ title, body, foot = '', wide = false, cls = '', onClose }) {
   const s = document.createElement('div');
   s.className = 'scrim';
-  s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="${wide ? 'width:min(1100px,100%)' : ''}"><div class="mh"><h3>${esc(title)}</h3><button aria-label="Close" data-x>×</button></div><div class="mb">${body}</div>${foot ? `<div class="mf">${foot}</div>` : ''}</div>`;
+  s.innerHTML = `<div class="modal ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="${wide ? 'width:min(1100px,100%)' : ''}"><div class="mh"><h3>${esc(title)}</h3><button aria-label="Close" data-x>×</button></div><div class="mb">${body}</div>${foot ? `<div class="mf">${foot}</div>` : ''}</div>`;
   const close = () => { s.remove(); document.removeEventListener('keydown', key); onClose && onClose(); };
   const key = (e) => { if (e.key === 'Escape') close(); };
   s.addEventListener('click', (e) => { if (e.target === s || e.target.closest('[data-x]')) close(); });
@@ -126,23 +133,23 @@ const Mail = {
 
 /* ---------- the uniform Demo button ----------
    Every page registers a walk-through: steps that show what the page does once Outlook, the calendar and the shared
-   Excel files are connected. Steps are mock-ups; nothing is sent. "Load sample data" fills the page so it can be tried. */
+   Excel files are connected. Steps are mock-ups; nothing is sent. Every step is the same size, so paging through
+   doesn't jump. Sample data is a separate, site-wide switch (setSampleMode). */
 const DEMOS = {};
 function demoButton(key) { return `<button class="btn demo" data-demo="${key}">${ICON.play} Demo</button>`; }
 function openDemo(key) {
   const d = DEMOS[key]; if (!d) return;
   const steps = d.steps(); let i = 0;
-  const m = modal({ title: `Demo · ${d.title}`, wide: true, body: '<div data-step></div>', foot: `<button class="btn" data-prev>Back</button><button class="btn primary" data-next>Next</button><span style="flex:1"></span>${d.load ? '<button class="btn gold" data-load>Load sample data into this page</button>' : ''}` });
+  const m = modal({ title: `Demo · ${d.title}`, cls: 'demo', body: '<div data-step class="dstep"></div>', foot: `<span class="small muted" data-count></span><span style="flex:1"></span><button class="btn" data-prev>Back</button><button class="btn primary" data-next>Next</button>` });
   const show = () => {
     const [h, who, html] = steps[i];
     m.el.querySelector('[data-step]').innerHTML = `<div class="steps">${steps.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div><div class="who-tag">${esc(who)}</div><h3>${esc(h)}</h3>${html}`;
     m.el.querySelector('[data-prev]').disabled = i === 0;
     m.el.querySelector('[data-next]').textContent = i === steps.length - 1 ? 'Done' : 'Next';
+    m.el.querySelector('[data-count]').textContent = `${i + 1} of ${steps.length}`;
   };
   m.el.querySelector('[data-prev]').onclick = () => { if (i > 0) { i--; show(); } };
   m.el.querySelector('[data-next]').onclick = () => { if (i < steps.length - 1) { i++; show(); } else m.close(); };
-  const ld = m.el.querySelector('[data-load]');
-  if (ld) ld.onclick = () => { d.load(); Store.save(); m.close(); render(); toast('Sample data loaded. It is marked as sample.'); };
   m.el.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') m.el.querySelector('[data-next]').click(); if (e.key === 'ArrowLeft') m.el.querySelector('[data-prev]').click(); });
   show();
 }
@@ -150,7 +157,14 @@ const dmail = (from, to, subj, body, cc) => `<div class="dmail"><div class="dmai
 
 /* ---------- page header ---------- */
 function phead(key, mark, title, what, tools = '') {
-  return `<div class="phead">${mark}<div><h2 class="pt">${esc(title)}</h2><p class="what">${what}</p></div><div class="tools">${tools}${demoButton(key)}</div></div>`;
+  return `<div class="phead">${mark}<div><h2 class="pt">${esc(title)}</h2><p class="what">${what}</p></div><div class="tools">${tools}${DEMOS[key] ? demoButton(key) : ''}</div></div>`;
+}
+
+/* ---------- one week navigator, used by Comb and Swarm ---------- */
+function weekNav(mon, { nextOff = false, todayBtn = true } = {}) {
+  const sun = addDays(mon, 6), same = mon.slice(0, 7) === sun.slice(0, 7);
+  const label = `${fmtDate(mon, { month: 'short', day: 'numeric' })} – ${same ? parseYmd(sun).getDate() : fmtDate(sun, { month: 'short', day: 'numeric' })}${sun.slice(0, 4) !== today().slice(0, 4) ? ', ' + sun.slice(0, 4) : ''}`;
+  return `<div class="weeknav" role="group" aria-label="Week"><button class="btn" data-wk="-7" aria-label="Previous week">‹</button><span class="wk"><span class="wkpre">Week of </span><b>${esc(label)}</b></span><button class="btn" data-wk="7" aria-label="Next week" ${nextOff ? 'disabled' : ''}>›</button>${todayBtn ? '<button class="btn sm" data-wk="0">This week</button>' : ''}</div>`;
 }
 
 /* ---------- router ---------- */
@@ -163,12 +177,16 @@ function render() {
   UI.page = PAGES[h[0]] ? h[0] : 'retinue';
   if (h[1]) UI.sub[UI.page] = h.slice(1).join('-');
   $('#nav').innerHTML = ORDER.filter((k) => PAGES[k]).map((k) => `<a href="#${k}" class="${k === UI.page ? 'on' : ''}" ${k === UI.page ? 'aria-current="page"' : ''}>${ICON[k] || ''}${esc(PAGES[k].title)}</a>`).join('');
-  $('#conn').innerHTML = `<span class="st ${Graph.connected ? 'on' : ''}">${Graph.connected ? 'Microsoft 365 connected' : 'Demo mode · Outlook not connected yet'}</span>`;
+  $('#conn').innerHTML = `<span class="st ${Graph.connected ? 'on' : ''}">${Graph.connected ? 'Microsoft 365 connected' : 'Outlook not connected yet'}</span><button class="sw ${DB().sampleMode ? 'on' : ''}" id="smp-sw" role="switch" aria-checked="${!!DB().sampleMode}">Sample data <b>${DB().sampleMode ? 'on' : 'off'}</b></button>`;
+  $('#smp-sw').onclick = () => setSampleMode(!DB().sampleMode);
   const on = $('#nav a.on'), nv = $('#nav'); if (on && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = on.offsetLeft - (nv.clientWidth - on.offsetWidth) / 2;
   const el = $('#page');
   el.innerHTML = '';
   PAGES[UI.page].render(el);
   document.title = `${PAGES[UI.page].title} · Apis`;
+  const sec = PAGES[UI.page].anchors && h[1] && document.getElementById(PAGES[UI.page].anchors + h.slice(1).join('-')); // shareable links to a section, e.g. #retinue-driving
+  if (location.hash !== UI.lastHash) { if (sec) requestAnimationFrame(() => sec.scrollIntoView()); else if (UI.page !== UI.lastPage) scrollTo(0, 0); }
+  UI.lastHash = location.hash; UI.lastPage = UI.page;
 }
 function subtabs(page, list, def) {
   const cur = UI.sub[page] && list.some((t) => t[0] === UI.sub[page]) ? UI.sub[page] : def;
@@ -177,6 +195,6 @@ function subtabs(page, list, def) {
 }
 document.addEventListener('click', (e) => {
   const d = e.target.closest('[data-demo]'); if (d) { openDemo(d.dataset.demo); return; }
-  const s = e.target.closest('[data-sub]'); if (s) { const [p, k] = s.dataset.sub.split(':'); UI.sub[p] = k; history.replaceState(null, '', `#${p}-${k}`); render(); }
+  const s = e.target.closest('[data-sub]'); if (s) { const [p, k] = s.dataset.sub.split(':'); UI.sub[p] = k; history.replaceState(null, '', `#${p}-${k}`); UI.lastHash = location.hash; render(); }
 });
 window.addEventListener('hashchange', render);

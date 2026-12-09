@@ -28,7 +28,7 @@ Teneral holds students' and parents' contact information, so the app must not be
 3. API permissions → Microsoft Graph → **Application** permissions, then *Grant admin consent*:
    - `Mail.Read` – Teneral reads excusal and legacy-project emails (and attachments)
    - `Mail.Send` – emails go out from the coordinator's mailbox
-   - `Calendars.Read` – the coordinator's calendar (council meetings) and the AG's calendar (Comb, Swarm, Pollen, Nectar)
+   - `Calendars.ReadWrite` – read the coordinator's calendar (council meetings) and the AG's calendar (Comb, Swarm, Pollen, Nectar), and create the events made in Apis (Comb → New event, Teneral → Schedule a meeting, accepted event requests) on either calendar
    - `Files.ReadWrite.All` or `Sites.Selected` – write rows into the mileage workbook in SharePoint
 4. **Limit the app to the right mailboxes** with an Exchange Online application access policy (or RBAC for
    Applications) scoped to the coordinator's mailbox and the AG's mailbox only.
@@ -59,6 +59,7 @@ To find the drive and item IDs, open Graph Explorer and call
   are read; PDFs show their name).
 - Every **Open draft** button becomes **Send**, sending from `MS_MAILBOX` and saving to Sent Items.
 - Comb, Swarm, Pollen, Nectar and Retinue read the AG's real calendar.
+- **New event** in Comb and **Schedule a meeting** in Teneral create the event straight on the chosen Outlook calendar (with a Teams link if asked) instead of opening it in Outlook on the web.
 - Swarm's **Add trips** writes rows under the last used row of the month's sheet (columns and sheet name are set in
   Apiary).
 - Teneral's Applications list reads submissions from D1.

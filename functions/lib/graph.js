@@ -83,6 +83,20 @@ export async function searchMail(env, q, since) {
   }
   return out;
 }
+// Create an event that was made in Apis on the AG's calendar (MS_AG_MAILBOX) or the coordinator's (MS_MAILBOX).
+export async function createEvent(env, e) {
+  const box = e.calendar === 'mine' || !env.MS_AG_MAILBOX ? env.MS_MAILBOX : env.MS_AG_MAILBOX;
+  const end = e.end || (() => { const [h, m] = (e.start || '09:00').split(':').map(Number); return `${String(Math.min(h + 1, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; })();
+  const body = {
+    subject: e.subject, body: { contentType: 'Text', content: e.body || '' },
+    start: { dateTime: `${e.date}T${e.start || '09:00'}:00`, timeZone: 'America/Denver' }, end: { dateTime: `${e.date}T${end}:00`, timeZone: 'America/Denver' },
+    location: { displayName: e.location || '' },
+    attendees: (e.attendees || []).filter((a) => a.email).map((a) => ({ emailAddress: { address: a.email, name: a.name || a.email }, type: 'required' })),
+  };
+  if (e.teams) { body.isOnlineMeeting = true; body.onlineMeetingProvider = 'teamsForBusiness'; }
+  const j = await g(env, `/users/${u(box)}/events`, { method: 'POST', body });
+  return { id: j.id, webLink: j.webLink };
+}
 export async function sendMail(env, m) {
   const rcp = (list) => (list || []).filter(Boolean).map((address) => ({ emailAddress: { address } }));
   await g(env, `/users/${u(env.MS_MAILBOX)}/sendMail`, { method: 'POST', body: { message: { subject: m.subject || '', body: { contentType: m.html ? 'HTML' : 'Text', content: m.html || m.body || '' }, toRecipients: rcp(m.to), ccRecipients: rcp(m.cc), bccRecipients: rcp(m.bcc) }, saveToSentItems: true } });

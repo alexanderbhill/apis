@@ -8,6 +8,11 @@ const RET_SECTIONS = [
     <b>Prepared</b><span>Know who will be there, what the AG’s role is, where to park, where the door is and when you have to leave. That is what the Comb card is for.</span>
     <b>Discreet</b><span>What you hear in the car, in meetings and on calls stays there. Assume everything is confidential unless you are told otherwise.</span></div>
     <div class="tip">A good test at the end of every day: did the AG ever have to ask “where are we going,” “who is this,” “what time is it” or “where’s my…?” Each one is something to fix tomorrow.</div>`],
+  ['history', 'Where the title comes from', `
+    <p><b>Aide-de-camp</b> is French for “camp helper.” In armies it named the trusted officer who stayed at a commander’s side: carrying messages, writing letters, keeping the schedule and speaking for the general when the general couldn’t be in the room. The title spread to governors and heads of state, and the job is still the same: make it possible for one busy leader to be in the right place, prepared, every time.</p>
+    <p>America’s most famous aide-de-camp was <b>Alexander Hamilton</b>. George Washington’s headquarters staff was his “military family,” and on <b>March 1, 1777</b> Hamilton joined it as an aide with the rank of lieutenant colonel. He drafted much of Washington’s correspondence, met with other generals on Washington’s behalf, and learned how a large operation is actually run, which he later put to work as the first Secretary of the Treasury.</p>
+    <p>Hamilton also showed the job’s hardest lesson. He wanted a field command, and after a sharp exchange with Washington in <b>February 1781</b> he left the staff. Washington still trusted him: on <b>October 14, 1781</b>, at Yorktown, Hamilton led the night assault that took British Redoubt No. 10.</p>
+    <div class="tip">The lesson for the role: the work is quiet, close to power, and built on trust. Do it well and the person you serve is free to do theirs.</div>`],
   ['before', 'The night before', `
     <ol>
       <li><b>Read tomorrow's Comb cards</b> end to end: times, locations, who's attending, which staff are going, the AG's role and topic, parking, and the host's contact and phone number.</li>
@@ -36,7 +41,7 @@ const RET_SECTIONS = [
       <li><b>Feed names.</b> As people approach, quietly give the AG the name and one line of context (“Mayor Smith, met at the League of Cities”). The bios on the Comb card are your cheat sheet.</li>
       <li><b>Keep time.</b> Give a 10-minute and a 2-minute signal before you need to leave. Agree on the signal in advance.</li>
       <li><b>Handle the exit.</b> When it's time to go, step in politely: “General, I’m sorry to interrupt, we need to head to the next stop.” You take the blame for the schedule, not the AG.</li>
-      <li><b>Capture every commitment.</b> Any time the AG says “send me that,” “let’s set up a meeting,” or “my office will follow up,” write down who, what and contact info. These become follow-ups and thank-you notes in Nectar.</li>
+      <li><b>Capture every commitment.</b> Any time the AG says “send me that,” “let’s set up a meeting,” or “my office will follow up,” write down who, what and contact info, and pass them to the right person in the office that day. Hosts get thank-you notes from Nectar.</li>
       <li><b>Collect business cards</b> the AG receives and photograph them that day.</li>
       <li><b>Know the room:</b> restrooms, a quiet space for a call, the exit, and who the host is.</li>
     </ul>
@@ -80,7 +85,8 @@ const RET_SECTIONS = [
   ['after', 'After every event', `
     <ol>
       <li>Upload photos and send the communications team names and a one-line summary (Pollen).</li>
-      <li>Add follow-ups and thank-you notes from the commitments you wrote down (Nectar).</li>
+      <li>Pass on any commitments the AG made, and draft thank-you notes to the hosts (Nectar).</li>
+      <li>If you bought refreshments, send the refreshment approval report (the event’s card in Comb, or the meeting in Teneral).</li>
       <li>Note any unplanned stops; on Monday, add last week's trips to the mileage log in Swarm.</li>
       <li>Update the Comb card with anything that went differently, so the next visit is easier.</li>
     </ol>`],
@@ -90,36 +96,29 @@ const EVENTCHECK = ['Read the Comb card (role, topic, staff)', 'Route and parkin
 
 PAGES.retinue = {
   title: 'Retinue',
+  anchors: 'g-', // #retinue-driving opens the guide at that section
   render(el) {
     const ck = DB().retinue.checks;
     const list = (id, items) => items.map((t, i) => `<label class="check"><input type="checkbox" data-ck="${id}:${i}" ${ck[`${id}:${i}`] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('');
+    const sections = [...RET_SECTIONS.map(([k, t]) => [k, t]), ['gobag', 'Checklists and notes']];
     el.innerHTML = phead('retinue', markTile('retinue'), 'Retinue', 'The aide-de-camp’s guide: how to drive, staff and photograph the Attorney General, run special projects, and leave every day better prepared than the last.', `<button class="btn" onclick="window.print()">Print guide</button>`) + `
     <div class="guide">
-      <nav class="toc" aria-label="Guide sections">${RET_SECTIONS.map(([k, t]) => `<a href="#retinue" data-jump="${k}">${esc(t)}</a>`).join('')}<a href="#retinue" data-jump="gobag">Go-bag checklist</a><a href="#retinue" data-jump="today">Next up today</a></nav>
+      <nav class="toc" aria-label="Guide sections"><a href="#retinue-today">Next up</a>${sections.map(([k, t]) => `<a href="#retinue-${k}" class="${UI.sub.retinue === k ? 'on' : ''}">${esc(t)}</a>`).join('')}</nav>
       <div>
         <div class="card" id="g-today"><div class="spread"><h2>Next up</h2><a class="btn sm" href="#comb">Open Comb</a></div><div id="ret-next" class="muted small">Loading the AG’s calendar…</div></div>
         ${RET_SECTIONS.map(([k, t, h]) => `<section class="card gsec" id="g-${k}"><h2>${esc(t)}</h2>${h}</section>`).join('')}
         <section class="card gsec" id="g-gobag"><div class="grid2"><div><h2>Go-bag checklist</h2><p class="desc">Ticks are saved on this device. Clear them at the start of each week.</p>${list('bag', GOBAG)}<button class="btn sm" data-clear="bag">Clear ticks</button></div>
           <div><h2>Before each event</h2><p class="desc">Run this in the car before you walk in.</p>${list('ev', EVENTCHECK)}<button class="btn sm" data-clear="ev">Clear ticks</button>
-          <h4>My notes for this role</h4><textarea id="ret-notes" placeholder="Preferences, gate codes, parking spots, who to call when...">${esc(DB().retinue.notes)}</textarea></div></div></section>
+          <h4>My notes for this role</h4><textarea id="ret-notes" placeholder="Preferences, routines, favorite parking spots, who to ask for what…">${esc(DB().retinue.notes)}</textarea>
+          <p class="tiny muted">Saved only in this browser, without encryption. Don’t put passwords, door or gate codes, card numbers, or anyone’s personal details here.</p></div></div></section>
       </div>
     </div>`;
     el.addEventListener('change', (e) => { const c = e.target.closest('[data-ck]'); if (c) { ck[c.dataset.ck] = c.checked; Store.save(); } });
     $('#ret-notes', el).addEventListener('input', (e) => { DB().retinue.notes = e.target.value; Store.save(); });
     $$('[data-clear]', el).forEach((b) => b.onclick = () => { for (const k of Object.keys(ck)) if (k.startsWith(b.dataset.clear + ':')) delete ck[k]; Store.save(); render(); });
-    $$('[data-jump]', el).forEach((a) => a.onclick = (e) => { e.preventDefault(); $('#g-' + a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); });
     Graph.events('ag', today(), addDays(today(), 7)).then((evs) => {
       const n = evs.slice(0, 3);
-      $('#ret-next', el).innerHTML = n.length ? n.map((e) => `<div class="item"><div class="body"><b>${esc(fmtDate(e.date))} · ${esc(fmtTime(e.start))}</b> ${esc(e.subject)}<div class="meta">${esc(e.location || 'No location')}${e.sample ? ' · sample event' : ''}</div></div><a class="btn sm" href="#comb">Card</a></div>`).join('') : 'Nothing on the AG’s calendar in the next week.';
+      $('#ret-next', el).innerHTML = n.length ? n.map((e) => `<div class="item"><div class="body"><b>${esc(fmtDate(e.date))} · ${esc(fmtTime(e.start))}</b> ${esc(e.subject)}${S(e)}<div class="meta">${esc(e.location || 'No location')}</div></div><a class="btn sm" href="#comb">Card</a></div>`).join('') : `Nothing on the AG’s calendar in the next week.${DB().sampleMode ? '' : ' (Sample data is off, and Outlook isn’t connected yet.)'}`;
     });
   },
-};
-DEMOS.retinue = {
-  title: 'Retinue',
-  steps: () => [
-    ['The guide is the starting point', 'You', `<p>Retinue is the reference for the role: the night-before routine, driving, bodyman duties, the media shot list, special projects and conduct. New aides read it once; experienced aides use the checklists daily.</p>`],
-    ['It pulls in what’s next', 'Apis + Outlook calendar', `<p>With the AG’s calendar connected, the <b>Next up</b> box shows the next three events with a button to the full briefing card in Comb, so the guide and the day’s plan are in one place.</p><div class="card tight"><b>Mon · 11:30 a.m.</b> Ogden Rotary Club luncheon<div class="small muted">Eccles Conference Center, Ogden</div></div>`],
-    ['Checklists that stay ticked', 'You', `<p>The go-bag and before-each-event checklists keep their ticks on this device. Later, when Apis moves onto the office intranet, they'll follow you across devices.</p>`],
-    ['Hand it to the next aide', 'You', `<p><b>Print guide</b> gives a clean copy without the menus, for onboarding the next aide-de-camp.</p>`],
-  ],
 };

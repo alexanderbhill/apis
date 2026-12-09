@@ -2,7 +2,9 @@
    The site asks the office backend (functions/api, see docs/INTEGRATIONS.md) whether Microsoft Graph is set up.
    - Connected: every call below goes to /api/graph/... and the backend talks to Microsoft with the office's app
      registration. Nothing Microsoft-related runs in the browser.
-   - Not connected (today): the same calls return the sample calendar and inbox, so every page works as a demo. */
+   - Not connected (today): the same calls return the events you made in Apis, plus the sample calendar and inbox
+     while sample data is switched on.
+   Events made in Apis go TO Outlook (createEvent); Apis never needs you to make them in Outlook first. */
 'use strict';
 const Graph = {
   connected: false,
@@ -26,13 +28,19 @@ const Graph = {
       const j = await this.api(`calendar?from=${from}&to=${to}&calendar=${encodeURIComponent(cal)}`);
       return j.events || [];
     }
-    const s = sampleCalendar();
-    return (s[which] || []).filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    const s = DB().sampleMode ? sampleCalendar()[which] || [] : [];
+    const mine = DB().comb.added.filter((e) => e.created && (e.cal || 'ag') === which); // events made in Apis
+    return [...s, ...mine].filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   },
   /* Messages in your inbox matching a search, with attachment text pulled out by the backend (Word, PDF, plain text). */
   async mail(query, since) {
     if (this.connected) { const j = await this.api(`mail?q=${encodeURIComponent(query)}&since=${since || ''}`); return j.messages || []; }
-    return DB().sample.inbox || [];
+    return DB().sampleMode ? DB().sample.inbox || [] : [];
+  },
+  /* Put an event made in Apis onto a calendar in Outlook: the AG's ('ag') or yours ('mine'), with a Teams link if asked. */
+  async createEvent(ev) {
+    if (!this.connected) return { ok: false, demo: true };
+    try { const j = await this.api('events', { body: ev }); return { ok: true, id: j.id, webLink: j.webLink }; } catch (e) { return { ok: false, error: e.message }; }
   },
   async sendMail(msg) {
     try { await this.api('send', { body: msg }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
