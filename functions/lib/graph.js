@@ -1,5 +1,5 @@
 // Microsoft Graph for Apis (app-only, client credentials). Turned on when MS_TENANT_ID, MS_CLIENT_ID,
-// MS_CLIENT_SECRET and MS_MAILBOX are set. See docs/INTEGRATIONS.md for the permissions IT grants.
+// MS_CLIENT_SECRET and MS_MAILBOX are set. See docs/IT-HANDOFF.md for the permissions IT grants.
 const G = 'https://graph.microsoft.com/v1.0';
 let cached = { token: '', exp: 0 };
 

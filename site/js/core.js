@@ -48,8 +48,37 @@ const Store = {
     if (d.swarm.vehicle) { delete d.swarm.vehicle.vin; delete d.swarm.vehicle.fuelCard; }
     if (d.sampleMode === undefined) { d.sampleMode = true; loadSamples(d); } // first visit: sample data everywhere, at once
   },
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode: keep in memory */ } },
-  reset() { try { localStorage.removeItem(KEY); } catch {} this.load(); },
+  save() {
+    if (this.shared) { clearTimeout(this.timer); this.dirty = true; this.timer = setTimeout(() => this.push(), 600); return; }
+    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode: keep in memory */ }
+  },
+  /* With the office database on, the shared copy is the one that counts, and nothing stays in the browser. */
+  shared: false, v: 0, dirty: false, busy: null,
+  async connect() {
+    if (!(Graph.info && Graph.info.store)) return;
+    try {
+      const r = await fetch('api/data'); if (!r.ok) return;
+      const j = await r.json(), own = localStorage.getItem(KEY); this.shared = true; this.v = j.v;
+      if (j.data) this.take(j.data); else if (own || !this.data.sampleMode) await this.push(); // the first time: what this browser had becomes the shared copy
+      if (this.v) try { localStorage.removeItem(KEY); } catch {}
+    } catch { this.shared = false; }
+  },
+  take(d) { this.data = Object.assign(clone(DEFAULTS), d); for (const k of Object.keys(DEFAULTS)) if (typeof DEFAULTS[k] === 'object' && !Array.isArray(DEFAULTS[k])) this.data[k] = Object.assign(clone(DEFAULTS[k]), this.data[k] || {}); this.migrate(this.data); },
+  async push() {
+    if (this.busy) { await this.busy; if (!this.dirty) return; }
+    this.dirty = false;
+    this.busy = (async () => {
+      try {
+        const r = await fetch('api/data', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: this.v, data: this.data }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) this.v = j.v;
+        else if (r.status === 409 && j.data) { this.v = j.v; this.take(j.data); render(); toast('Apis was changed in another window. This is the newest copy; make your last change again.'); }
+        else { this.dirty = true; toast(j.error || 'That didn’t save. Check your connection.'); }
+      } catch { this.dirty = true; toast('That didn’t save. Check your connection; Apis will try again with your next change.'); }
+    })();
+    await this.busy; this.busy = null;
+  },
+  reset() { try { localStorage.removeItem(KEY); } catch {} this.load(); if (this.shared) this.save(); },
 };
 const DB = () => Store.data;
 /* Sample data is all or nothing: one switch (masthead, or Apiary → Your data) fills or empties every tab together. */
@@ -106,6 +135,13 @@ function parseCSV(text) {
 }
 const toCSV = (rows, cols) => [cols.join(','), ...rows.map((r) => cols.map((c) => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
 
+/* ---------- where Apis is running ----------
+   On its own address, or inside Deseret Docket at /apis/ (admins with the Admin with Apis role). Everything the page loads
+   is relative, so both work. Links that go to the public (application, permission and request forms) always use the public
+   address: Docket's copy needs a sign-in. */
+const IN_DOCKET = /^\/apis(\/|$)/.test(location.pathname);
+const publicUrl = (page) => new URL(page, (Graph.info && Graph.info.publicUrl) || (IN_DOCKET ? 'https://apis-ag.pages.dev/' : location.href));
+
 /* ---------- email: Outlook drafts now, Microsoft Graph later ----------
    Until Outlook is connected, every "send" opens a draft in Outlook on the web for you to check and send yourself.
    Once connected (Graph Mail.Send), Mail.send() sends from your mailbox and the same buttons say "Send". */
@@ -136,11 +172,11 @@ const Mail = {
    Excel files are connected. Steps are mock-ups; nothing is sent. Every step is the same size, so paging through
    doesn't jump. Sample data is a separate, site-wide switch (setSampleMode). */
 const DEMOS = {};
-function demoButton(key) { return `<button class="btn demo" data-demo="${key}">${ICON.play} Demo</button>`; }
+function demoButton(key) { return `<button class="btn" data-demo="${key}">${ui('spark')}Walk me through it</button>`; }
 function openDemo(key) {
   const d = DEMOS[key]; if (!d) return;
   const steps = d.steps(); let i = 0;
-  const m = modal({ title: `Demo · ${d.title}`, cls: 'demo', body: '<div data-step class="dstep"></div>', foot: `<span class="small muted" data-count></span><span style="flex:1"></span><button class="btn" data-prev>Back</button><button class="btn primary" data-next>Next</button>` });
+  const m = modal({ title: `${d.title}: a quick tour`, cls: 'demo', body: '<div data-step class="dstep"></div>', foot: `<span class="small muted" data-count></span><span style="flex:1"></span><button class="btn" data-prev>Back</button><button class="btn primary" data-next>Next</button>` });
   const show = () => {
     const [h, who, html] = steps[i];
     m.el.querySelector('[data-step]').innerHTML = `<div class="steps">${steps.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div><div class="who-tag">${esc(who)}</div><h3>${esc(h)}</h3>${html}`;
@@ -157,7 +193,7 @@ const dmail = (from, to, subj, body, cc) => `<div class="dmail"><div class="dmai
 
 /* ---------- page header ---------- */
 function phead(key, mark, title, what, tools = '') {
-  return `<div class="phead">${mark}<div><h2 class="pt">${esc(title)}</h2><p class="what">${what}</p></div><div class="tools">${tools}${DEMOS[key] ? demoButton(key) : ''}</div></div>`;
+  return `<div class="phead">${mark}<div class="ptx"><h2 class="pt">${esc(title)}</h2><p class="what">${what}</p></div><div class="tools">${tools}${DEMOS[key] ? demoButton(key) : ''}</div></div>`;
 }
 
 /* ---------- one week navigator, used by Comb and Swarm ---------- */
@@ -177,7 +213,7 @@ function render() {
   UI.page = PAGES[h[0]] ? h[0] : 'retinue';
   if (h[1]) UI.sub[UI.page] = h.slice(1).join('-');
   $('#nav').innerHTML = ORDER.filter((k) => PAGES[k]).map((k) => `<a href="#${k}" class="${k === UI.page ? 'on' : ''}" ${k === UI.page ? 'aria-current="page"' : ''}>${ICON[k] || ''}${esc(PAGES[k].title)}</a>`).join('');
-  $('#conn').innerHTML = `<span class="st ${Graph.connected ? 'on' : ''}">${Graph.connected ? 'Microsoft 365 connected' : 'Outlook not connected yet'}</span><button class="sw ${DB().sampleMode ? 'on' : ''}" id="smp-sw" role="switch" aria-checked="${!!DB().sampleMode}">Sample data <b>${DB().sampleMode ? 'on' : 'off'}</b></button>`;
+  $('#conn').innerHTML = `${IN_DOCKET ? `<a class="back" href="/">${ui('home')}Deseret Docket</a>` : ''}<span class="st ${Graph.connected ? 'on' : ''}">${Graph.connected ? 'Microsoft 365 connected' : 'Outlook not connected yet'}</span><button class="sw ${DB().sampleMode ? 'on' : ''}" id="smp-sw" role="switch" aria-checked="${!!DB().sampleMode}">Sample data <b>${DB().sampleMode ? 'on' : 'off'}</b></button>`;
   $('#smp-sw').onclick = () => setSampleMode(!DB().sampleMode);
   const on = $('#nav a.on'), nv = $('#nav'); if (on && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = on.offsetLeft - (nv.clientWidth - on.offsetWidth) / 2;
   const el = $('#page');
@@ -188,13 +224,31 @@ function render() {
   if (location.hash !== UI.lastHash) { if (sec) requestAnimationFrame(() => sec.scrollIntoView()); else if (UI.page !== UI.lastPage) scrollTo(0, 0); }
   UI.lastHash = location.hash; UI.lastPage = UI.page;
 }
+const SUB_ICON = {
+  'teneral:overview': 'home', 'teneral:roster': 'users', 'teneral:roll': 'check', 'teneral:slips': 'sign', 'teneral:applications': 'inbox', 'teneral:projects': 'star', 'teneral:meetings': 'calendar', 'teneral:outreach': 'school',
+  'swarm:mileage': 'chart', 'swarm:vehicle': 'car', 'swarm:howto': 'book', 'swarm:places': 'map',
+  'comb:week': 'calendar', 'comb:requests': 'inbox', 'comb:parking': 'pin',
+  'apiary:settings': 'gear', 'apiary:connect': 'link', 'apiary:data': 'database', 'apiary:maintain': 'book',
+};
+/* Card headings get an icon by what they say, so every page matches without repeating the markup. */
+const HEAD_ICON = [[/^next up|^next meeting|^events this week|^past (30|meet)|^meetings/i, 'calendar'], [/^needs (you|attention)|^missing|^haven/i, 'alert'], [/^where our members/i, 'map'], [/^chair and/i, 'star'], [/^roll|before (you|each)|checklist/i, 'clipboard'], [/^the year at/i, 'table'],
+  [/permission form|^signed online|application form|request form/i, 'sign'], [/^photo release|^coming up: bring/i, 'camera'], [/^advert|^the advert/i, 'mic'], [/high schools/i, 'school'], [/^add a place|google maps/i, 'map'], [/^thank/i, 'mail'], [/^birthdays/i, 'gift'], [/^numbers to/i, 'phone'], [/^fuel|vehicle/i, 'car'],
+  [/^your data|^sample data/i, 'database'], [/^microsoft/i, 'link'], [/^public forms/i, 'file'], [/^you$|^the attorney general$/i, 'user'], [/^swarm$/i, 'car'], [/^teneral$/i, 'users'], [/^comb and/i, 'calendar'], [/^refresh/i, 'dollar']];
+function headIcons(root) {
+  root.querySelectorAll('.card h2:not([data-ic])').forEach((h) => {
+    h.dataset.ic = ''; const t = h.textContent.trim(), k = HEAD_ICON.find(([rx]) => rx.test(t));
+    if (k) h.insertAdjacentHTML('afterbegin', ui(k[1], 'h'));
+  });
+}
+new MutationObserver(() => { const p = document.getElementById('page'); if (p) headIcons(p); }).observe(document.body, { childList: true, subtree: true });
 function subtabs(page, list, def) {
   const cur = UI.sub[page] && list.some((t) => t[0] === UI.sub[page]) ? UI.sub[page] : def;
   UI.sub[page] = cur;
-  return { cur, html: `<div class="subtabs" role="tablist">${list.map(([k, l, n, hot]) => `<button role="tab" data-sub="${page}:${k}" class="${k === cur ? 'on' : ''}" aria-selected="${k === cur}">${esc(l)}${n ? ` <span class="n ${hot ? 'hot' : ''}">${n}</span>` : ''}</button>`).join('')}</div>` };
+  return { cur, html: `<div class="subtabs" role="tablist">${list.map(([k, l, n, hot]) => `<button role="tab" data-sub="${page}:${k}" class="${k === cur ? 'on' : ''}" aria-selected="${k === cur}">${ui(SUB_ICON[page + ':' + k])}${esc(l)}${n ? ` <span class="n ${hot ? 'hot' : ''}">${n}</span>` : ''}</button>`).join('')}</div>` };
 }
 document.addEventListener('click', (e) => {
   const d = e.target.closest('[data-demo]'); if (d) { openDemo(d.dataset.demo); return; }
   const s = e.target.closest('[data-sub]'); if (s) { const [p, k] = s.dataset.sub.split(':'); UI.sub[p] = k; history.replaceState(null, '', `#${p}-${k}`); UI.lastHash = location.hash; render(); }
 });
 window.addEventListener('hashchange', render);
+window.addEventListener('beforeunload', (e) => { if (Store.shared && (Store.dirty || Store.busy)) { Store.push(); e.preventDefault(); } });

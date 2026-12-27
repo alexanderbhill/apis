@@ -101,7 +101,7 @@
     try { pdf = await PermissionPDF.build(rec); } catch (x) { st.textContent = ''; alert('Sorry, the signed form couldn’t be made in this browser (' + x.message + '). Please print the blank form and sign it by hand.'); return; }
     const blob = new Blob([pdf], { type: 'application/pdf' }), fname = `Permission form - ${data.child}.pdf`;
     let sent = false;
-    try { const fd = new FormData(); fd.append('data', JSON.stringify(Object.assign({}, rec, { sig1: undefined, sig2: undefined }))); fd.append('pdf', blob, fname); const r = await fetch('/api/permission', { method: 'POST', body: fd }); sent = r.ok; } catch { sent = false; }
+    try { const fd = new FormData(); fd.append('data', JSON.stringify(Object.assign({}, rec, { sig1: undefined, sig2: undefined }))); fd.append('pdf', blob, fname); const r = await fetch('api/permission', { method: 'POST', body: fd }); sent = r.ok; } catch { sent = false; }
     // No backend yet: keep it in this browser so it shows in Teneral when signed on the coordinator's computer.
     try { Store.load(); const sac = DB().sac; const mem = sac.members.find((m) => (m.parentEmail && m.parentEmail.toLowerCase() === data.email.toLowerCase()) || m.name.replace(/ \(sample\)/, '').toLowerCase() === data.child.toLowerCase());
       rec.matched = !!mem; sac.slips.push(rec); if (mem) mem.slip = { name: 'Signed online', date: rec.date, method: 'digital', photo: data.photo, sigId: rec.id }; Store.save(); } catch {}

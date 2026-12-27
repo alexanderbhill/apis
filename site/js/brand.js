@@ -17,6 +17,59 @@ const LOGO = {
 </svg>`,
 };
 
+/* Small interface icons, the same set Deseret Docket uses. */
+const UI_ICONS = {
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  pin: 'M12 21s-7-7.6-7-12a7 7 0 0 1 14 0c0 4.4-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+  building: 'M4 21h16M6 21V8l6-4 6 4v13M10 21v-5h4v5M9.5 10.5h.01M14.5 10.5h.01',
+  users: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+  pencil: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  file: 'M7 3h7l5 5v13H7zM14 3v5h5',
+  dollar: 'M12 3v18M16 7c-1-1.5-2.5-2-4-2-2 0-4 1-4 3s2 3 4 3.5 4 1.5 4 3.5-2 3-4 3c-1.5 0-3-.5-4-2',
+  mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  check: 'M5 12l5 5L20 7',
+  x: 'M6 6l12 12M18 6L6 18',
+  home: 'M4 11l8-7 8 7M6 9v11h12V9',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  chart: 'M4 20V11M10 20V5M16 20v-6M2 20h20',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM19 19v2H6',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+  spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  table: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
+  inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+  alert: 'M12 3l10 18H2zM12 10v5M12 18v.01',
+  plus: 'M12 5v14M5 12h14',
+  clipboard: 'M9 4h6v3H9zM8 5H5v16h14V5h-3M8 11h8M8 15h6',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  swap: 'M4 8h14l-4-4M20 16H6l4 4',
+  send: 'M3 11l18-8-8 18-2-8zM11 13l10-10',
+  gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-2-4-6-4-6-1.5S10 7 12 7zM12 7c2-4 6-4 6-1.5S14 7 12 7z',
+  handshake: 'M3 11l4-4 4 2 3-2 4 1 3 3M3 11l5 5c1 1 2 1 3 0M8 13l3 3M11 11l4 4c1 1 2 1 3 0l3-4',
+  layers: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
+  news: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3',
+  school: 'M2 9l10-5 10 5-10 5zM6 11.500v5c3 2.5 9 2.5 12 0v-5M22 9v6',
+  car: 'M5 11l1.6-4.500A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.500L19 11M3.5 11h17v6h-17zM6.5 17v2M17.5 17v2M7 14h.01M17 14h.01',
+  map: 'M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14',
+  sign: 'M3 20h18M5 16c3-8 5-12 7-11s-3 9-1 9 3-4 4-3-1 3 1 3 2-1 3-1',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7',
+  play: 'M8 5.500v13l10-6.500z',
+  database: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 6 6l1-1',
+};
+// One stroked icon, sized to the text beside it. Used on sub-tabs, card headings, tiles and buttons.
+const ui = (k, cls = '') => (UI_ICONS[k] ? `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${UI_ICONS[k]}"/></svg>` : '');
+
 /* Line icons (inner SVG only). ico(key, size) wraps them. */
 const ICON_PATHS = {
   // Retinue: the queen's crown over a cell (the guide to attending the AG)
@@ -37,7 +90,6 @@ const ico = (key, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height
 // The page mark: the icon in gold on a navy tile with a gold rule. Same for every page.
 const markTile = (key, size = 56) => `<span class="mark navyback icotile" style="width:${size}px;height:${size}px">${ico(key, Math.round(size * 0.6))}</span>`;
 const ICON = Object.assign(Object.fromEntries(Object.keys(ICON_PATHS).map((k) => [k, ico(k)])), {
-  play: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>`,
   parking: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.5 17V7.5h3.6a2.9 2.9 0 0 1 0 5.8H9.5"/></svg>`,
   map: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/></svg>`,
 });

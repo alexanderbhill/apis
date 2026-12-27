@@ -2,6 +2,7 @@
 // Driving distance from the Google Maps Routes API. The key lives in a Cloudflare secret named GOOGLE_MAPS_KEY
 // (Workers & Pages → the Apis project → Settings → Variables and Secrets) and never reaches the browser.
 // GET /api/maps/miles?ping=1 tells Swarm whether the key is set.
+import { who } from '../../lib/who.js';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const waypoint = (s) => {
   const m = String(s).match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
@@ -9,6 +10,7 @@ const waypoint = (s) => {
 };
 export async function onRequestGet({ request, env }) {
   const u = new URL(request.url);
+  if (!who(request, env)) return json({ error: 'Sign in as the coordinator to use this.' }, 403); // each lookup costs money
   if (u.searchParams.has('ping')) return json({ ok: !!env.GOOGLE_MAPS_KEY });
   if (!env.GOOGLE_MAPS_KEY) return json({ error: 'GOOGLE_MAPS_KEY is not set' }, 503);
   const from = u.searchParams.get('from'), to = u.searchParams.get('to');

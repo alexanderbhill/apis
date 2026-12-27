@@ -4,6 +4,8 @@ The aide-de-camp's workspace for the Office of the Utah Attorney General. It use
 tools (cream ground, navy masthead with a gold rule, serif headlines) but has its own name and its own mark: a
 top-down, faceted worker bee.
 
+It opens from a tab in Deseret Docket, for admins whose role there is **Admin with Apis**.
+
 It runs on Cloudflare Pages today and is built to move onto the office intranet later. Everything that touches
 Microsoft 365 goes through one small backend (`functions/`), so connecting Outlook, the calendars and SharePoint Excel
 is a settings change, not a rewrite.
@@ -13,14 +15,14 @@ is a settings change, not a rewrite.
 | Tab | What it does |
 | --- | --- |
 | **Retinue** | The aide-de-camp guide: the night before, driving the AG, being the bodyman, taking media, special projects, conduct, after each event. Go-bag and before-event checklists, and the next three events from the AG's calendar. |
-| **Teneral** | Student Advisory Council hub (coordinator only): the public application form with permission-slip upload, approvals that create member profiles, the roster with slip status, excusal emails read from Outlook, legacy-project tiles with suggested comments from your past grading, reminders to students who haven't submitted, meeting reminders a week before and the day of, attendance, and statewide school outreach. |
+| **Teneral** | Student Advisory Council hub (coordinator only): a map of the counties members come from, with counts; the public application form with permission-slip upload, approvals that create member profiles, the roster with slip status, excusal emails read from Outlook, legacy-project tiles with suggested comments from your past grading, reminders to students who haven't submitted, meeting reminders a week before and the day of, attendance, and statewide school outreach. |
 | **Swarm** | Vehicles (registration, insurance, odometer, oil, washes, service history, what's due) and the mileage log built from the AG's calendar using the office rules, added to the shared *2026 AG Mileage Log* workbook. |
 | **Comb** | A briefing card per AG event (attendees and bios, talking points, logistics and timing), built from the calendar, editable, sent as one weekly email. |
 | **Pollen** | Media from each event: the photo folder name (`MM.DD.YY; Event Name`), a checklist from shot to caption, and a caption prompt in the AG's voice. |
 | **Nectar** | Thank-you notes after events, follow-ups the AG promised, and birthdays from the Elected Officials Contacts workbook. |
 | **Apiary** | Settings, the Microsoft 365 connection status, and data backup. |
 
-Every tab has the same gold **Demo** button: a step-by-step walk-through of what the tab does once Microsoft 365 is
+Every tab has the same **Walk me through it** button: a step-by-step walk-through of what the tab does once Microsoft 365 is
 connected, and a button that loads sample data so the tab can be tried. Sample people, emails and events are made up
 and labelled "sample".
 
@@ -31,22 +33,25 @@ and labelled "sample".
 - `site/js/brand.js` – the Apis mark and the page icons (also `site/brand/*.svg`)
 - `site/js/core.js` – saved data, router, dialogs, the Demo button, Outlook drafts
 - `site/js/data.js` – defaults, known places for mileage, sample data
+- `site/js/counties.js` – Utah's county outlines, and which county each city and school district is in
 - `site/js/graph.js` – the browser side of the Microsoft 365 connection (falls back to sample data)
 - `site/js/form.js` – the application form: the council's 20 Microsoft Forms questions, plus the in-person/virtual question (edit here to change it)
 - `site/permission.html`, `site/js/permission.js`, `site/forms/` – the parent permission form, signed online and stamped onto the official PDF
 - `site/request.html`, `site/js/request-form.js` – public requests for the Attorney General, which feed Comb
 - `site/js/retinue.js`, `teneral.js`, `swarm.js`, `comb.js`, `extras.js` (Pollen, Nectar, Apiary)
+- `functions/_middleware.js`, `functions/lib/who.js` – who may open what
+- `tests/` – backend tests (`npm test`)
 - `functions/api/[[route]].js` – the backend routes; `functions/lib/graph.js` – Microsoft Graph calls
 - `functions/api/maps/miles.js` – driving miles from the Google Maps Routes API (needs the `GOOGLE_MAPS_KEY` secret)
-- `docs/INTEGRATIONS.md` – what IT needs to do to connect Microsoft 365 and lock the site to the coordinator
+- `docs/IT-HANDOFF.md` – what IT needs to do to make Apis fully work (also as a Word file)
 
 ## Deploying on Cloudflare Pages
 
 1. In Cloudflare: **Workers & Pages → Create → Pages → Connect to Git**, pick this repository.
 2. Framework preset: *None*. Build command: *(empty)*. Build output directory: `site`.
 3. Deploy. The site works right away in demo mode.
-4. Later: add the D1 database, R2 bucket, Access policy and Microsoft settings from `docs/INTEGRATIONS.md`.
+4. Later: follow `docs/IT-HANDOFF.md`.
 
-Until the backend is set up, data is saved in the browser you use. Export a backup from **Apiary**.
+Until the database is connected, data is saved in the browser you use. Export a backup from **Apiary**.
 
 The handbook for the next aide (how to change things, which file controls what, what to do each year) is in the site itself: **Apiary → Maintaining Apis**.

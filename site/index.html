@@ -34,6 +34,7 @@
 <script src="js/brand.js"></script>
 <script src="js/core.js"></script>
 <script src="js/data.js"></script>
+<script src="js/counties.js"></script>
 <script src="js/graph.js"></script>
 <script src="js/form.js"></script>
 <script src="js/request-form.js"></script>
@@ -49,6 +50,7 @@
   document.getElementById('logo').innerHTML = LOGO.apis(46);
   Store.load();
   await Graph.init();
+  await Store.connect();
   render();
 })();
 </script>

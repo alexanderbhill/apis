@@ -79,7 +79,7 @@
     if (bad) { f.querySelector('#f-' + bad)?.focus(); return; }
     document.getElementById('st').textContent = 'Sending…';
     let ok = false;
-    try { const r = await fetch('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }); ok = r.ok; } catch { ok = false; }
+    try { const r = await fetch('api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }); ok = r.ok; } catch { ok = false; }
     if (!ok) { // no backend yet (demo): keep it in this browser so it shows up in Comb here
       Store.load(); DB().comb.requests.push({ id: 'r-' + uid(), submitted: today(), status: 'new', local: true, data }); Store.save();
     }
