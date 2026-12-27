@@ -67,7 +67,7 @@
   const shown = (x) => !x.showIf || val(FORM_FIELDS.find((y) => y.id === x.showIf[0])) === x.showIf[1];
   f.addEventListener('change', () => { for (const x of FORM_FIELDS.filter((y) => y.showIf)) f.querySelector(`[data-wrap=${x.id}]`).hidden = !shown(x); });
   // is the application window open? (set by the office: APPLY_OPENS / APPLY_CLOSES)
-  fetch('/api/apply').then((r) => r.ok ? r.json() : null).then((w) => { if (w && w.open === false) { document.getElementById('intro').insertAdjacentHTML('beforeend', `<p class="pill warn" style="margin-top:10px">Applications are closed${w.opens ? `. They open again ${esc(fmtDate(w.opens, { month: 'long', day: 'numeric', year: 'numeric' }))}` : ''}.</p>`); f.hidden = true; } }).catch(() => {});
+  fetch('api/apply').then((r) => r.ok ? r.json() : null).then((w) => { if (w && w.open === false) { document.getElementById('intro').insertAdjacentHTML('beforeend', `<p class="pill warn" style="margin-top:10px">Applications are closed${w.opens ? `. They open again ${esc(fmtDate(w.opens, { month: 'long', day: 'numeric', year: 'numeric' }))}` : ''}.</p>`); f.hidden = true; } }).catch(() => {});
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     f.querySelectorAll('[data-err]').forEach((x) => x.textContent = '');
@@ -92,7 +92,7 @@
     data.school = cleanSchool(data.school);
     document.getElementById('st').textContent = 'Sending…';
     let ok = false, msg = '';
-    try { const fd = new FormData(); fd.append('data', JSON.stringify(data)); if (slip) fd.append('slip', slip); const r = await fetch('/api/apply', { method: 'POST', body: fd }); ok = r.ok; if (!ok && r.status !== 404 && r.status !== 405) msg = (await r.json().catch(() => ({}))).error || ''; } catch { ok = false; }
+    try { const fd = new FormData(); fd.append('data', JSON.stringify(data)); if (slip) fd.append('slip', slip); const r = await fetch('api/apply', { method: 'POST', body: fd }); ok = r.ok; if (!ok && r.status !== 404 && r.status !== 405) msg = (await r.json().catch(() => ({}))).error || ''; } catch { ok = false; }
     if (msg) { document.getElementById('st').textContent = msg; return; }
     if (!ok) { Store.load(); DB().sac.applications.push({ id: 'a-' + uid(), submitted: today(), status: 'pending', local: true, data }); Store.save(); } // demo: no backend yet
     document.getElementById('intro').remove();

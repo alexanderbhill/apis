@@ -1,5 +1,5 @@
 /* Microsoft 365 connection (Outlook mail, calendars, OneDrive/SharePoint Excel and documents).
-   The site asks the office backend (functions/api, see docs/INTEGRATIONS.md) whether Microsoft Graph is set up.
+   The site asks the office backend (functions/api, see docs/IT-HANDOFF.md) whether Microsoft Graph is set up.
    - Connected: every call below goes to /api/graph/... and the backend talks to Microsoft with the office's app
      registration. Nothing Microsoft-related runs in the browser.
    - Not connected (today): the same calls return the events you made in Apis, plus the sample calendar and inbox
@@ -8,15 +8,16 @@
 'use strict';
 const Graph = {
   connected: false,
+  get backend() { return !!(this.info && this.info.store); }, // signed in, with the office database on
   info: null,
   async init() {
     try {
-      const r = await fetch('/api/status', { headers: { accept: 'application/json' } });
+      const r = await fetch('api/status', { headers: { accept: 'application/json' } });
       if (r.ok) { this.info = await r.json(); this.connected = !!(this.info && this.info.graph); }
     } catch { this.connected = false; }
   },
   async api(path, opts = {}) {
-    const r = await fetch('/api/graph/' + path, { method: opts.body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const r = await fetch('api/graph/' + path, { method: opts.body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;

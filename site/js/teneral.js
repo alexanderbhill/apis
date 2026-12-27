@@ -86,7 +86,7 @@ function meetingEmail(ev, kind) {
   const body = `Hi everyone,\n\n${kind === 'day' ? 'A reminder that our council meeting is today.' : 'Our next council meeting is one week from today.'}\n\nWhen: ${when}\nWhere: ${ev.location}\n${ev.joinUrl ? `Joining virtually: ${ev.joinUrl}\n` : 'Joining virtually: the Teams link is in the calendar invitation.\n'}${ag ? `\nAgenda\n${agendaRows(ag).map((r) => `${fmtTime(r.at)}  ${r.t}${r.who ? ' (' + r.who + ')' : ''}`).join('\n')}\n` : ev.body ? `\n${ev.body}\n` : ''}\nPlease arrive 10 minutes early and bring your legacy project notes. If you're joining virtually or can't make it, reply and let me know before the meeting.\n\nSee you there,\n${s.sacSignature}`;
   return { subject, body };
 }
-const permissionUrl = (m) => { const u = new URL('permission.html', location.href); if (m) { u.searchParams.set('child', m.name.replace(/ \(sample\)/, '')); if (m.parentName) u.searchParams.set('parent', m.parentName); if (m.parentEmail) u.searchParams.set('email', m.parentEmail); } return u.href; };
+const permissionUrl = (m) => { const u = publicUrl('permission.html'); if (m) { u.searchParams.set('child', m.name.replace(/ \(sample\)/, '')); if (m.parentName) u.searchParams.set('parent', m.parentName); if (m.parentEmail) u.searchParams.set('email', m.parentEmail); } return u.href; };
 
 /* ---------- roll (attendance by month) ---------- */
 const ROLL = { P: ['Present', 'ok'], V: ['Virtual', ''], A: ['Absent', 'warn'] };
@@ -107,7 +107,7 @@ PAGES.teneral = {
     const pend = sac.applications.filter((a) => a.status === 'pending').length;
     const noSlip = activeMembers().filter((m) => !m.slip).length;
     const st = subtabs('teneral', [['overview', 'Overview'], ['roster', 'Roster', activeMembers().length], ['roll', 'Roll'], ['slips', 'Permission slips', noSlip || '', noSlip > 0], ['applications', 'Applications', pend, pend > 0], ['projects', 'Legacy projects', newPr, newPr > 0], ['meetings', 'Meetings & reminders'], ['outreach', 'School outreach']], 'overview');
-    el.innerHTML = phead('teneral', markTile('teneral'), 'Teneral', `Your Student Advisory Council hub: applications, the roster, monthly roll, online permission slips, legacy projects read from your Outlook, meeting reminders and school outreach.`, `<button class="btn primary" id="t-scan">Check Outlook</button>`) + (activeMembers().length ? '' : `<div class="demo-banner">No council members yet. Approve applications or import your roster${DB().sampleMode ? '' : ', or switch <b>Sample data</b> on (top right) to try every feature with a sample council'}.</div>`) + st.html + `<div id="t-body"></div>`;
+    el.innerHTML = phead('teneral', markTile('teneral'), 'Teneral', `The Student Advisory Council: who’s on it, who’s coming, and what each member still owes you.`, `<button class="btn primary" id="t-scan">Check Outlook</button>`) + (activeMembers().length ? '' : `<div class="demo-banner">No council members yet. Approve applications or import your roster${DB().sampleMode ? '' : ', or switch <b>Sample data</b> on (top right) to try every feature with a sample council'}.</div>`) + st.html + `<div id="t-body"></div>`;
     $('#t-scan', el).onclick = async () => { const r = await scanInbox(); toast(`Found ${plural(r.pr, 'new legacy project')} and ${plural(r.slips, 'emailed permission form')}${Graph.connected ? '' : ' (sample inbox)'}`); render(); };
     TEN[st.cur]($('#t-body', el));
   },
@@ -126,28 +126,57 @@ TEN.overview = async (el) => {
   const rates = mem.map((m) => rollStats(m, months).pct).filter((x) => x != null);
   const cands = mem.filter((m) => m.leader), chair = mem.find((m) => m.role === 'Chair'), vice = mem.find((m) => m.role === 'Vice Chair');
   const avg = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null;
-  el.innerHTML = `<div class="grid4" style="margin-bottom:22px">
-    <div class="stat"><b>${mem.length}</b><span>members</span></div>
-    <div class="stat ${noSlip ? 'warn' : ''}"><b>${noSlip}</b><span>missing a permission slip</span></div>
-    <div class="stat"><b>${submitted.size}/${mem.length}</b><span>legacy projects in</span></div>
-    <div class="stat"><b>${avg == null ? '—' : avg + '%'}</b><span>average attendance this year</span></div></div>
-  <div class="grid2"><div class="card"><h2>Next meeting</h2>${next ? `<p class="serif" style="font-size:22px;margin:4px 0;color:var(--navy)">${esc(fmtLong(next.date))}</p><p style="margin:0">${esc(fmtTime(next.start))}–${esc(fmtTime(next.end))} · ${esc(next.location)}</p><p class="small muted">${esc(next.body || '')}</p>
-     <p class="small"><b>${daysUntil(next.date)} days away.</b> Week-before reminder: ${reminderState(next, 'week')}. Day-of reminder: ${reminderState(next, 'day')}.</p><div class="row"><button class="btn" data-sub="teneral:meetings">Reminders</button><button class="btn" data-agn="1">${hasAgenda(next.id) ? 'Agenda ✓' : 'Build the agenda'}</button><button class="btn" data-sub="teneral:roll">Take roll</button>${S(next)}</div>` : '<p class="muted">No council meeting on your calendar in the next 90 days. Meetings are found by “Student Advisory Council” in the title.</p>'}</div>
-    <div class="card"><h2>Needs you</h2><ul class="small">
-      ${missingRoll.length ? `<li><a href="#teneral-roll">Roll not taken for ${esc(missingRoll.map((ym) => monthLabel(ym, { month: 'long' })).join(', '))}</a></li>` : ''}
-      ${sac.applications.filter((a) => a.status === 'pending').length ? `<li><a href="#teneral-applications">${plural(sac.applications.filter((a) => a.status === 'pending').length, 'application')} waiting for approval</a></li>` : ''}
-      ${sac.projects.filter((p) => p.status !== 'sent').length ? `<li><a href="#teneral-projects">${plural(sac.projects.filter((p) => p.status !== 'sent').length, 'legacy project')} to review</a></li>` : ''}
-      ${noSlip ? `<li><a href="#teneral-slips">${plural(noSlip, 'member')} without a signed permission slip</a></li>` : ''}
-      ${mem.length - submitted.size > 0 && mem.length ? `<li><a href="#teneral-projects">${plural(mem.length - submitted.size, 'member')} haven’t sent a legacy project</a></li>` : ''}
-    </ul>${lastHeld ? `<p class="small muted">Last roll: ${esc(monthLabel(lastHeld, { month: 'long' }))}.</p>` : ''}</div></div>
+  const by = {}; for (const m of mem) { const c = countyOf(m); (by[c] = by[c] || []).push(m); }
+  const none = by[''] || []; delete by[''];
+  const here = Object.keys(by).sort((a, b) => by[b].length - by[a].length || a.localeCompare(b));
+  const pend = sac.applications.filter((a) => a.status === 'pending').length, toRead = sac.projects.filter((p) => p.status !== 'sent').length, late = mem.length - submitted.size;
+  const todo = [
+    ...(missingRoll.length ? [['check', `Roll not taken for ${joinNames(missingRoll.map((ym) => monthLabel(ym, { month: 'long' })))}`, 'roll', 'Take roll']] : []),
+    ...(pend ? [['inbox', `${plural(pend, 'application')} waiting for a decision`, 'applications', 'Review']] : []),
+    ...(toRead ? [['star', `${plural(toRead, 'legacy project')} to give feedback on`, 'projects', 'Read']] : []),
+    ...(noSlip ? [['sign', `${plural(noSlip, 'member')} without a signed permission slip`, 'slips', 'Ask parents']] : []),
+    ...(late > 0 && mem.length ? [['mail', `${plural(late, 'member')} ${late === 1 ? 'hasn’t' : 'haven’t'} sent a legacy project`, 'projects', 'Remind']] : []),
+    ...(none.length ? [['pin', `${plural(none.length, 'member')} with no county yet`, 'roster', 'Set it']] : []),
+  ];
+  const tile = (ic, n, l, warn) => `<div class="stat ${warn ? 'warn' : ''}">${ui(ic)}<div><b>${n}</b><span>${l}</span></div></div>`;
+  el.innerHTML = `<div class="statrow">${tile('users', mem.length, mem.length === 1 ? 'council member' : 'council members')}${tile('map', `${here.length}<small> of 29</small>`, 'counties represented')}${tile('sign', noSlip, 'missing a permission slip', noSlip)}${tile('star', `${submitted.size}<small> of ${mem.length}</small>`, 'legacy projects in')}${tile('chart', avg == null ? '—' : avg + '%', 'average attendance this year')}</div>
+  <div class="ovgrid"><div class="card ctycard"><h2>Where our members are from</h2><p class="desc">${mem.length ? `<b>${plural(mem.length, 'student')}</b> from <b>${here.length} of Utah’s 29 counties</b>. Point to a county, or pick one, to see who’s from there.` : 'Counties fill in as members join.'}</p>${countyMap(by, here)}</div>
+    <div class="ovside"><div class="card"><h2>Next meeting</h2>${next ? `<p class="nextd">${esc(fmtLong(next.date))}</p><p style="margin:0">${esc(fmtTime(next.start))}–${esc(fmtTime(next.end))} · ${esc(next.location)}${S(next)}</p>${next.body ? `<p class="small muted">${esc(next.body)}</p>` : ''}
+     <ul class="todo"><li>${ui('clock')}<span>${(() => { const n = daysUntil(next.date); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days away`; })()}</span></li><li>${ui('bell')}<span>Reminder a week before</span>${reminderState(next, 'week')}</li><li>${ui('bell')}<span>Reminder that day</span>${reminderState(next, 'day')}</li></ul><div class="row"><button class="btn primary" data-sub="teneral:meetings">Reminders</button><button class="btn" data-agn="1">${hasAgenda(next.id) ? `${ui('check')}Agenda` : 'Build the agenda'}</button><button class="btn" data-sub="teneral:roll">Take roll</button></div>` : '<p class="muted">No council meeting on your calendar in the next 90 days. Meetings are found by “Student Advisory Council” in the title.</p>'}</div>
+    <div class="card"><h2>Needs you</h2>${todo.length ? `<ul class="todo">${todo.map(([ic, t, k, go]) => `<li>${ui(ic)}<span>${esc(t)}</span><button class="btn sm" data-sub="teneral:${k}">${go}</button></li>`).join('')}</ul>` : '<p class="muted">Nothing right now.</p>'}${lastHeld ? `<p class="small muted" style="margin-bottom:0">Last roll: ${esc(monthLabel(lastHeld, { month: 'long' }))}.</p>` : ''}</div></div></div>
   <div class="card"><h2>Chair and Vice Chair</h2><p class="desc">${cands.length} members asked to be considered. Their answers are in each profile.</p>
     <div class="grid2"><div class="field"><label for="ld-c">Chair</label><select id="ld-c"><option value="">Not chosen</option>${cands.map((m) => `<option value="${m.id}" ${chair?.id === m.id ? 'selected' : ''}>${esc(m.name)} · ${esc(m.school)}</option>`).join('')}</select></div>
     <div class="field"><label for="ld-v">Vice Chair</label><select id="ld-v"><option value="">Not chosen</option>${cands.map((m) => `<option value="${m.id}" ${vice?.id === m.id ? 'selected' : ''}>${esc(m.name)} · ${esc(m.school)}</option>`).join('')}</select></div></div>
     ${cands.length ? `<details><summary class="small"><b>Compare candidates’ leadership answers</b></summary>${cands.map((m) => `<div class="item"><div class="body"><b>${esc(m.name)}</b> <span class="small muted">${esc(m.school)} · ${esc(m.grade)}</span><div class="small" style="white-space:pre-wrap">${esc(m.answers?.leaderWhy || 'No answer on file.')}</div></div></div>`).join('')}</details>` : ''}</div>`;
   const pick = (role, id) => { for (const m of SAC().members) if (m.role === role) m.role = ''; const m = SAC().members.find((x) => x.id === id); if (m) m.role = role; Store.save(); render(); };
+  wireCountyMap(el, by);
   const agn = $('[data-agn]', el); if (agn) agn.onclick = () => openAgenda(next, 'council', { emailTo: () => ({ bcc: activeMembers().map((m) => m.email) }) });
   $('#ld-c', el).onchange = (e) => pick('Chair', e.target.value); $('#ld-v', el).onchange = (e) => pick('Vice Chair', e.target.value);
 };
+/* The county map: darker means more members. Each county is a button, so it works by mouse, touch and keyboard. */
+function countyMap(by, here) {
+  const max = Math.max(1, ...here.map((c) => by[c].length)), step = (n) => (!n ? 0 : max < 3 ? (n === max ? 3 : 2) : Math.max(1, Math.ceil((n / max) * 4)));
+  return `<div class="cty"><svg viewBox="${COUNTY_BOX}" role="group" aria-label="Map of Utah’s counties">${COUNTIES.map(([c, d]) => { const n = (by[c] || []).length; return `<path d="${d}" class="c${step(n)}" data-cty="${esc(c)}" tabindex="${n ? 0 : -1}" role="button" aria-label="${esc(c)} County: ${n ? plural(n, 'member') : 'no members yet'}"/>`; }).join('')}<path class="hl"/>${COUNTIES.filter(([c]) => by[c]).map(([c, , x, y]) => `<text x="${x}" y="${y}" class="t${step(by[c].length)}">${by[c].length}</text>`).join('')}</svg>
+    <div class="ctyside"><div id="ctyWho" class="ctywho" aria-live="polite"></div><ul class="ctylist">${here.map((c) => `<li><button type="button" data-cty="${esc(c)}"><i class="c${step(by[c].length)}"></i><span>${esc(c)}</span><b>${by[c].length}</b></button></li>`).join('')}</ul></div></div>`;
+}
+function wireCountyMap(el, by) {
+  const box = $('#ctyWho', el); if (!box) return;
+  let held = '';
+  const show = (c) => {
+    $$('[data-cty]', el).forEach((x) => x.classList.toggle('on', x.dataset.cty === c));
+    $('.cty .hl', el).setAttribute('d', (COUNTIES.find((x) => x[0] === c) || [])[1] || '');
+    const l = by[c] || [];
+    box.innerHTML = c ? `<h3>${esc(c)} County</h3>${l.length ? l.map((m) => `<button type="button" class="linkbtn" data-prof="${m.id}">${esc(m.name)}</button><div class="tiny muted">${esc(m.school)}${m.grade ? `, ${esc(m.grade)}` : ''}${S(m)}</div>`).join('') : '<p class="small muted">No members yet.</p>'}` : '';
+    $$('[data-prof]', box).forEach((b) => b.onclick = () => profile(b.dataset.prof));
+  };
+  $$('[data-cty]', el).forEach((x) => {
+    x.onmouseenter = () => show(x.dataset.cty);
+    x.onclick = () => { held = x.dataset.cty; show(held); };
+    x.onfocus = () => show(x.dataset.cty);
+    x.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); x.onclick(); } };
+  });
+  $('.cty svg', el).onmouseleave = () => { if (held) show(held); };
+}
 function reminderState(ev, kind) {
   const sent = SAC().sentReminders[ev.id + ':' + kind];
   if (sent) return `<span class="pill ok">sent ${esc(fmtDate(sent))}</span>`;
@@ -158,13 +187,13 @@ const photoPill = (m) => !m.slip ? '<span class="pill muted">unknown</span>' : m
 
 TEN.roster = (el) => {
   const q = (UI.rq || '').toLowerCase();
-  const list = SAC().members.filter((m) => !q || `${m.name} ${m.school} ${m.email} ${m.district}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const list = SAC().members.filter((m) => !q || `${m.name} ${m.school} ${m.email} ${m.district} ${countyOf(m)} county`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   const done = new Set(SAC().projects.flatMap((p) => p.members));
   const months = yearMonths(schoolYearStart(today()));
-  el.innerHTML = `<div class="filters"><div class="field grow" style="flex:1"><label for="rq">Search</label><input id="rq" type="search" value="${esc(UI.rq || '')}" placeholder="Name, school, district"></div>
+  el.innerHTML = `<div class="filters"><div class="field grow" style="flex:1"><label for="rq">Search</label><input id="rq" type="search" value="${esc(UI.rq || '')}" placeholder="Name, school, district or county"></div>
     <button class="btn" id="r-add">Add member</button><label class="btn">Import CSV<input type="file" id="r-csv" accept=".csv" hidden></label><button class="btn" id="r-exp">Export CSV</button></div>
-    ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>School</th><th>Grade</th><th>Attends</th><th>Permission slip</th><th>Photos</th><th>Legacy project</th><th class="r">Attendance</th><th></th></tr></thead><tbody>
-    ${list.map((m) => { const r = rollStats(m, months); return `<tr class="${m.status === 'inactive' ? 'off' : ''}"><td><b>${esc(m.name)}</b>${S(m)}${m.role ? ` <span class="pill solid">${esc(m.role)}</span>` : ''}<div class="tiny muted">${esc(m.email)}</div></td><td>${esc(m.school)}<div class="tiny muted">${esc(m.district || '')}</div></td><td>${esc(m.grade)}</td><td>${m.attend === 'Virtually' ? 'Virtually' : m.attend ? 'In person' : '—'}</td>
+    ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Name</th><th>School</th><th>County</th><th>Grade</th><th>Attends</th><th>Permission slip</th><th>Photos</th><th>Legacy project</th><th class="r">Attendance</th><th></th></tr></thead><tbody>
+    ${list.map((m) => { const r = rollStats(m, months); return `<tr class="${m.status === 'inactive' ? 'off' : ''}"><td><b>${esc(m.name)}</b>${S(m)}${m.role ? ` <span class="pill solid">${esc(m.role)}</span>` : ''}<div class="tiny muted">${esc(m.email)}</div></td><td>${esc(m.school)}<div class="tiny muted">${esc(m.district || '')}</div></td><td>${esc(countyOf(m)) || '<span class="muted">Not set</span>'}</td><td>${esc(m.grade)}</td><td>${m.attend === 'Virtually' ? 'Virtually' : m.attend ? 'In person' : '—'}</td>
       <td>${m.slip ? `<span class="pill ok">${m.slip.method === 'digital' ? 'Signed online' : 'On file'}</span> <span class="tiny muted">${esc(fmtDate(m.slip.date))}</span>` : '<span class="pill warn">Missing</span>'}</td>
       <td>${photoPill(m)}</td>
       <td>${done.has(m.id) ? '<span class="pill ok">Sent in</span>' : '<span class="pill muted">Not yet</span>'}</td>
@@ -173,13 +202,13 @@ TEN.roster = (el) => {
   const rq = $('#rq', el); rq.oninput = () => { UI.rq = rq.value; TEN.roster(el); $('#rq', el).focus(); $('#rq', el).setSelectionRange(rq.value.length, rq.value.length); };
   $$('[data-prof]', el).forEach((b) => b.onclick = () => profile(b.dataset.prof));
   $('#r-add', el).onclick = () => profile(null);
-  $('#r-exp', el).onclick = () => download('student-advisory-council-roster.csv', toCSV(SAC().members.map((m) => ({ ...m, slip: m.slip ? 'yes' : 'no', photos: m.slip?.photo || '', attendance: rollStats(m, months).pct ?? '' })), ['name', 'email', 'phone', 'school', 'district', 'grade', 'parentName', 'parentEmail', 'slip', 'photos', 'attendance']));
+  $('#r-exp', el).onclick = () => download('student-advisory-council-roster.csv', toCSV(SAC().members.map((m) => ({ ...m, county: countyOf(m), slip: m.slip ? 'yes' : 'no', photos: m.slip?.photo || '', attendance: rollStats(m, months).pct ?? '' })), ['name', 'email', 'phone', 'school', 'city', 'county', 'district', 'grade', 'parentName', 'parentEmail', 'slip', 'photos', 'attendance']));
   $('#r-csv', el).onchange = async (e) => {
     const rows = parseCSV(await e.target.files[0].text()); let n = 0;
     const pick = (r, ...keys) => { for (const k of Object.keys(r)) if (keys.some((x) => k.toLowerCase().includes(x))) return r[k]; return ''; };
     for (const r of rows) {
       const email = pick(r, 'student email', 'email'); if (!email || memberBy(email)) continue;
-      SAC().members.push({ id: 'm-' + uid(), name: pick(r, 'name') || `${pick(r, 'first')} ${pick(r, 'last')}`.trim(), email, phone: pick(r, 'phone'), school: pick(r, 'school'), district: pick(r, 'district'), grade: pick(r, 'grade'), parentName: pick(r, 'parent name', 'guardian name'), parentEmail: pick(r, 'parent email', 'guardian email'), slip: /yes|true|on file/i.test(pick(r, 'slip', 'permission')) ? { name: 'on file', date: today() } : null, joined: today() });
+      SAC().members.push({ id: 'm-' + uid(), name: pick(r, 'name') || `${pick(r, 'first')} ${pick(r, 'last')}`.trim(), email, phone: pick(r, 'phone'), school: pick(r, 'school'), city: pick(r, 'city'), county: (() => { const c = pick(r, 'county').replace(/ county$/i, '').trim().toLowerCase(); return COUNTY_NAMES.find((x) => x.toLowerCase() === c) || ''; })(), district: pick(r, 'district'), grade: pick(r, 'grade'), parentName: pick(r, 'parent name', 'guardian name'), parentEmail: pick(r, 'parent email', 'guardian email'), slip: /yes|true|on file/i.test(pick(r, 'slip', 'permission')) ? { name: 'on file', date: today() } : null, joined: today() });
       n++;
     }
     Store.save(); toast(`Imported ${plural(n, 'member')}`); render();
@@ -190,7 +219,7 @@ function profile(id) {
   const projects = SAC().projects.filter((p) => p.members.includes(m.id));
   const months = yearMonths(schoolYearStart(today()));
   const f = (k, l, t = 'text') => `<div class="field"><label for="pf-${k}">${l}</label><input id="pf-${k}" type="${t}" value="${esc(m[k] || '')}"></div>`;
-  const md = modal({ title: id ? m.name : 'Add member', wide: true, body: `<div class="grid2"><div>${f('name', 'Name')}${f('email', 'Email', 'email')}${f('phone', 'Phone', 'tel')}${f('school', 'School')}<div class="grid2">${f('grade', 'Grade')}${f('district', 'District')}</div>${f('parentName', 'Parent or guardian')}${f('parentEmail', 'Parent email', 'email')}
+  const md = modal({ title: id ? m.name : 'Add member', wide: true, body: `<div class="grid2"><div>${f('name', 'Name')}${f('email', 'Email', 'email')}${f('phone', 'Phone', 'tel')}${f('school', 'School')}<div class="grid2">${f('grade', 'Grade')}${f('district', 'District')}</div><div class="grid2">${f('city', 'Home city')}<div class="field"><label for="pf-county">County</label><select id="pf-county"><option value="">${(() => { const g = countyOf({ ...m, county: '' }); return g ? `${esc(g)} (from their city or school)` : 'Not set'; })()}</option>${COUNTY_NAMES.map((c) => `<option ${m.county === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>${f('parentName', 'Parent or guardian')}${f('parentEmail', 'Parent email', 'email')}
     <div class="field"><label for="pf-notes">Notes</label><textarea id="pf-notes">${esc(m.notes || '')}</textarea></div></div>
     <div><h4>Permission slip</h4>${m.slip ? `<p><span class="pill ok">${m.slip.method === 'digital' ? 'Signed online' : 'On file'}</span> ${esc(m.slip.name)} · ${esc(fmtDate(m.slip.date))} · photos: ${photoPill(m)}</p>` : '<p><span class="pill warn">Missing</span></p>'}
       <div class="row"><label class="btn sm">Attach a signed copy<input type="file" id="pf-slip" hidden></label>${id ? `<button class="btn sm" id="pf-link">Copy signing link</button>` : ''}</div>
@@ -205,7 +234,7 @@ function profile(id) {
   const slipIn = $('#pf-slip', md.el); slipIn.onchange = () => { m.slip = { name: slipIn.files[0].name, date: today(), method: 'upload', photo: $('#pf-photo', md.el).value }; toast('Slip attached. Save to keep it.'); };
   if (id) $('#pf-link', md.el).onclick = () => copyText(permissionUrl(m));
   $('[data-save]', md.el).onclick = () => {
-    for (const k of ['name', 'email', 'phone', 'school', 'grade', 'district', 'parentName', 'parentEmail']) m[k] = $('#pf-' + k, md.el).value.trim();
+    for (const k of ['name', 'email', 'phone', 'school', 'grade', 'district', 'city', 'county', 'parentName', 'parentEmail']) m[k] = $('#pf-' + k, md.el).value.trim();
     m.notes = $('#pf-notes', md.el).value; m.role = $('#pf-role', md.el).value;
     const ph = $('#pf-photo', md.el).value; if (m.slip) m.slip.photo = ph;
     if (!m.name || !m.email) return toast('Name and email are needed');
@@ -231,7 +260,7 @@ TEN.roll = async (el) => {
   const counts = Object.fromEntries(Object.keys(ROLL).map((k) => [k, mem.filter((m) => r.s[m.id] === k).length]));
   const y0 = +start.slice(0, 4);
   el.innerHTML = `<div class="filters"><div class="field"><label for="ry">School year</label><select id="ry">${[y0 - 1, y0, y0 + 1].map((y) => `<option value="${y}-09-01" ${y === y0 ? 'selected' : ''}>${y}–${String(y + 1).slice(2)}</option>`).join('')}</select></div>
-      <div class="seg" role="tablist" aria-label="Month">${months.map((ym) => `<button data-rm="${ym}" class="${ym === cur ? 'on' : ''}">${esc(monthLabel(ym))}${sac.roll[ym] ? ' ✓' : ''}</button>`).join('')}</div></div>
+      <div class="seg" role="tablist" aria-label="Month">${months.map((ym) => `<button data-rm="${ym}" class="${ym === cur ? 'on' : ''}">${esc(monthLabel(ym))}${sac.roll[ym] ? ui('check', 'end') : ''}</button>`).join('')}</div></div>
     <div class="card"><div class="spread"><div><h2>Roll · ${esc(monthLabel(cur, { month: 'long', year: 'numeric' }))}</h2><p class="desc" style="margin:0">One meeting a month, on a Wednesday. Tap each student: Present, Virtual (counts as attending) or Absent.</p></div>
       <div class="field" style="margin:0"><label for="r-date">Meeting date</label><input id="r-date" type="date" value="${esc(r.date)}" style="width:190px"></div></div>
       <div class="row" style="margin:12px 0">${Object.entries(ROLL).map(([k, [l, c]]) => `<span class="pill ${c}">${l}: ${counts[k]}</span>`).join('')}<span class="pill muted">Not marked: ${mem.length - Object.values(counts).reduce((a, b) => a + b, 0)}</span><span style="flex:1"></span><button class="btn sm" id="r-allp">Mark the rest present</button><button class="btn sm" id="r-mail" ${counts.A ? '' : 'disabled'}>Email the ${counts.A} who missed it</button><button class="btn sm" id="r-rpt">Refreshment report</button></div>
@@ -255,12 +284,13 @@ TEN.roll = async (el) => {
 };
 
 /* ---------- Permission slips ---------- */
-TEN.slips = (el) => {
+TEN.slips = async (el) => {
+  if (Graph.backend) { try { const r = await fetch('api/permissions'); if (r.ok) { let n = 0; for (const p of (await r.json()).permissions || []) { if (SAC().slips.some((x) => x.id === p.id)) continue; const d = p.data, mem = SAC().members.find((m) => (m.parentEmail && m.parentEmail.toLowerCase() === d.email.toLowerCase()) || m.name.toLowerCase() === d.child.toLowerCase()); SAC().slips.push({ ...d, id: p.id, date: p.submitted, remote: true, matched: !!mem }); if (mem) mem.slip = { name: 'Signed online', date: p.submitted, method: 'digital', photo: d.photo, sigId: p.id }; n++; } if (n) Store.save(); } } catch {} }
   const mem = activeMembers().slice().sort((a, b) => a.name.localeCompare(b.name));
   const miss = mem.filter((m) => !m.slip), noPhoto = mem.filter((m) => m.slip?.photo === 'no');
   const signed = SAC().slips.slice().reverse();
   el.innerHTML = `<div class="grid2"><div class="card"><h2>The permission form, signed online</h2><p class="desc">Parents open the link, type their names, sign with a finger, mouse or by typing, choose the photo release option, and get the official 2026 form back as a signed PDF. The signed copy comes to you (and once the backend is on, straight into this list).</p>
-      <div class="row"><a class="btn primary" href="permission.html" target="_blank" rel="noopener">Open the form</a><button class="btn" id="sl-link">Copy link</button><a class="btn" href="forms/parent-permission-2026.pdf" target="_blank" rel="noopener">Blank form (PDF)</a></div>
+      <div class="row"><a class="btn primary" href="${esc(publicUrl('permission.html').href)}" target="_blank" rel="noopener">Open the form</a><button class="btn" id="sl-link">Copy link</button><a class="btn" href="forms/parent-permission-2026.pdf" target="_blank" rel="noopener">Blank form (PDF)</a></div>
       <p class="tiny muted" style="margin-top:10px">Each student's personal link fills in their name and their parent's, so the signed form matches the roster automatically.</p></div>
     <div class="card"><h2>Photo release</h2><p class="desc">Who can’t be in photos. Pollen reminds you before council events.</p>${noPhoto.length ? noPhoto.map((m) => `<div class="small"><b>${esc(m.name)}</b> · ${esc(m.school)}</div>`).join('') : '<p class="small muted">Everyone with a slip on file allows photos.</p>'}</div></div>
     <div class="card"><div class="spread"><div><h2>Missing a slip (${miss.length})</h2><p class="desc" style="margin:0">Each email goes to the student’s parent with their own signing link.</p></div>${miss.length ? `<button class="btn primary" id="sl-all">Open ${plural(miss.length, 'draft')}</button>` : ''}</div>
@@ -271,19 +301,19 @@ TEN.slips = (el) => {
   $$('[data-slink]', el).forEach((b) => b.onclick = () => copyText(permissionUrl(SAC().members.find((m) => m.id === b.dataset.slink))));
   $$('[data-smail]', el).forEach((b) => b.onclick = () => ask(SAC().members.find((m) => m.id === b.dataset.smail)));
   const all = $('#sl-all', el); if (all) all.onclick = async () => { const list = miss.filter((m) => m.parentEmail); if (list.length > 6 && !(await confirmBox(`This opens ${list.length} drafts, one per parent. Continue?`, 'Open drafts'))) return; for (const m of list) await ask(m); };
-  $$('[data-pdf]', el).forEach((b) => b.onclick = async () => { const x = SAC().slips.find((y) => y.id === b.dataset.pdf); try { const bytes = await PermissionPDF.build(x); download(`Permission form - ${x.child}.pdf`, new Blob([bytes], { type: 'application/pdf' }), 'application/pdf'); } catch (e) { toast('Couldn’t build the PDF here: ' + e.message); } });
+  $$('[data-pdf]', el).forEach((b) => b.onclick = async () => { const x = SAC().slips.find((y) => y.id === b.dataset.pdf); if (x.remote) { location.href = `api/permissions/${encodeURIComponent(x.id)}`; return; } try { const bytes = await PermissionPDF.build(x); download(`Permission form - ${x.child}.pdf`, new Blob([bytes], { type: 'application/pdf' }), 'application/pdf'); } catch (e) { toast('Couldn’t build the PDF here: ' + e.message); } });
 };
 
 TEN.applications = async (el) => {
-  if (Graph.connected) { try { const r = await fetch('/api/applications'); if (r.ok) { const j = await r.json(); for (const a of j.applications || []) if (!SAC().applications.some((x) => x.id === a.id)) SAC().applications.push(a); Store.save(); } } catch {} }
+  if (Graph.backend) { try { const r = await fetch('api/applications'); if (r.ok) { const j = await r.json(); for (const a of j.applications || []) if (!SAC().applications.some((x) => x.id === a.id)) SAC().applications.push(a); Store.save(); } } catch {} }
   const F = UI.appF || (UI.appF = { status: 'pending', grade: '', leader: '', q: '' });
   const all = SAC().applications;
   const list = all.filter((a) => (!F.status || a.status === F.status) && (!F.grade || a.data.grade === F.grade) && (!F.leader || a.data.leader === F.leader) && (!F.q || `${appName(a.data)} ${a.data.school} ${a.data.city}`.toLowerCase().includes(F.q.toLowerCase())))
     .sort((x, y) => (y.score || 0) - (x.score || 0) || y.submitted.localeCompare(x.submitted));
-  const formUrl = DB().settings.publicFormUrl || new URL('apply.html', location.href).href;
+  const formUrl = DB().settings.publicFormUrl || publicUrl('apply.html').href;
   const cnt = (st) => all.filter((a) => a.status === st).length;
   el.innerHTML = `<div class="card"><div class="spread"><div><h2>The application form</h2><p class="desc">The same 20 questions as the Microsoft Form, plus an in-person or virtual choice. The thank-you page sends parents to the online permission form. Phone numbers, ZIP codes and birthdates are checked, and the Chair question only appears for students who want it.</p></div>
-    <div class="row"><a class="btn primary" href="apply.html" target="_blank" rel="noopener">Open the form</a><button class="btn" id="a-link">Copy link</button><button class="btn" id="a-embed">Copy embed code</button></div></div>
+    <div class="row"><a class="btn primary" href="${esc(publicUrl('apply.html').href)}" target="_blank" rel="noopener">Open the form</a><button class="btn" id="a-link">Copy link</button><button class="btn" id="a-embed">Copy embed code</button></div></div>
     <div class="row"><label class="btn">Import Microsoft Forms responses (.xlsx or .csv)<input type="file" id="a-imp" accept=".xlsx,.csv" hidden></label><span class="small muted">In Forms: Responses → Open results in Excel, then import that file here. Each response becomes an application (or, if you choose, goes straight onto the roster).</span></div></div>
     <div class="grid4" style="margin-bottom:16px"><div class="stat"><b>${cnt('pending')}</b><span>waiting for a decision</span></div><div class="stat"><b>${cnt('approved')}</b><span>approved</span></div><div class="stat"><b>${cnt('declined')}</b><span>declined</span></div><div class="stat"><b>${all.filter((a) => a.data.leader === 'Yes' && a.status !== 'declined').length}</b><span>want to be Chair or Vice Chair</span></div></div>
     <div class="filters"><div class="field"><label for="af-s">Status</label><select id="af-s">${[['', 'All'], ['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined']].map(([k, l]) => `<option value="${k}" ${F.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -294,7 +324,7 @@ TEN.applications = async (el) => {
     ${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Applicant</th><th>School</th><th>Grade</th><th>Attends</th><th>Permission form</th><th>Chair</th><th class="r">Your score</th><th></th></tr></thead><tbody>${list.map((a) => { const d = a.data; return `<tr class="${a.status === 'declined' ? 'off' : ''}"><td><b>${esc(appName(d))}</b>${S(a)}<div class="tiny muted">${esc(d.email)} · applied ${esc(fmtDate(a.submitted))}${a.imported ? ' · from Microsoft Forms' : ''}</div></td>
       <td>${esc(d.school)}<div class="tiny muted">${esc(d.schoolCity || d.city || '')}</div></td><td>${esc(d.grade)}</td><td>${esc(d.attend === 'Virtually' ? 'Virtually' : d.attend ? 'In person' : '—')}</td>
       <td>${slipFor(d) ? '<span class="pill ok">Signed online</span>' : d.slip ? '<span class="pill ok">Uploaded</span>' : d.slipLater ? '<span class="pill gold">Parent signing</span>' : '<span class="pill warn">None</span>'}</td><td>${d.leader === 'Yes' ? '<span class="pill solid">Yes</span>' : '<span class="muted">No</span>'}</td>
-      <td class="r">${a.score ? '★'.repeat(a.score) : '—'}</td><td><div class="row"><button class="btn sm" data-view="${a.id}">Read</button>${a.status === 'pending' ? `<button class="btn sm primary" data-ok="${a.id}">Approve</button>` : `<span class="pill ${a.status === 'approved' ? 'ok' : 'muted'}">${esc(a.status)}</span>`}</div></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No applications match. They appear here as students submit the form, or import last year’s Microsoft Forms responses.</div>'}`;
+      <td class="r">${a.score ? `<span class="stars" role="img" aria-label="${a.score} of 5">${ui('star').repeat(a.score)}</span>` : '—'}</td><td><div class="row"><button class="btn sm" data-view="${a.id}">Read</button>${a.status === 'pending' ? `<button class="btn sm primary" data-ok="${a.id}">Approve</button>` : `<span class="pill ${a.status === 'approved' ? 'ok' : 'muted'}">${esc(a.status)}</span>`}</div></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No applications match. They appear here as students submit the form, or import last year’s Microsoft Forms responses.</div>'}`;
   const set = (k, v) => { F[k] = v; TEN.applications(el); };
   $('#af-s', el).onchange = (e) => set('status', e.target.value); $('#af-g', el).onchange = (e) => set('grade', e.target.value); $('#af-l', el).onchange = (e) => set('leader', e.target.value);
   $('#af-q', el).onchange = (e) => set('q', e.target.value);
@@ -489,11 +519,11 @@ TEN.meetings = async (el) => {
   const up = meets.filter((m) => m.date >= today()), past = meets.filter((m) => m.date < today());
   const mem = activeMembers();
   el.innerHTML = `<div class="spread" style="margin-bottom:14px"><p class="lede" style="margin:0">Council meetings are the events on your calendar with “Student Advisory Council” in the title. Each one gets a reminder a week before and the morning of, BCC’d to every active member, with its agenda${Graph.connected ? '' : '. Until Outlook is connected, each reminder opens as a draft for you to send'}.</p><button class="btn primary" id="m-new">Schedule a meeting</button></div>
-  ${up.length ? up.map((ev) => `<div class="card"><div class="spread"><div><h3 style="margin:0">${esc(fmtLong(ev.date))}</h3><div class="small">${esc(fmtTime(ev.start))}–${esc(fmtTime(ev.end))} · ${esc(ev.location)}${S(ev)}</div></div><div class="row">${outlookPill(ev)}<button class="btn sm" data-agm="${ev.id}">${hasAgenda(ev.id) ? 'Agenda ✓' : 'Agenda'}</button><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button></div></div>
+  ${up.length ? up.map((ev) => `<div class="card"><div class="spread"><div><h3 style="margin:0">${esc(fmtLong(ev.date))}</h3><div class="small">${esc(fmtTime(ev.start))}–${esc(fmtTime(ev.end))} · ${esc(ev.location)}${S(ev)}</div></div><div class="row">${outlookPill(ev)}<button class="btn sm" data-agm="${ev.id}">${hasAgenda(ev.id) ? ui('check') : ''}Agenda</button><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button></div></div>
     <div class="tablewrap" style="margin-top:12px"><table class="t"><thead><tr><th>Reminder</th><th>Goes out</th><th>Status</th><th></th></tr></thead><tbody>
     ${['week', 'day'].map((k) => `<tr><td>${k === 'week' ? 'One week before' : 'Morning of'}</td><td>${esc(fmtDate(k === 'week' ? addDays(ev.date, -7) : ev.date))}</td><td>${reminderState(ev, k)}</td><td><button class="btn sm" data-prev="${ev.id}:${k}">Preview</button> <button class="btn sm primary" data-send="${ev.id}:${k}" ${mem.length ? '' : 'disabled'}>${Graph.connected ? 'Send now' : 'Open draft'}</button></td></tr>`).join('')}
     </tbody></table></div></div>`).join('') : '<div class="empty">No upcoming council meetings on your calendar.</div>'}
-  ${past.length ? `<div class="card"><h2>Past meetings</h2>${past.map((ev) => `<div class="item"><div class="body">${esc(fmtLong(ev.date))}${S(ev)}<div class="meta">${esc(ev.location)}</div></div><div class="acts"><button class="btn sm" data-agm="${ev.id}">${hasAgenda(ev.id) ? 'Agenda ✓' : 'Agenda'}</button><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button><button class="btn sm primary" data-rpm="${ev.id}">${AG()[ev.id]?.report?.sentAt ? 'Report sent' : 'Refreshment report'}</button></div></div>`).join('')}</div>` : ''}`;
+  ${past.length ? `<div class="card"><h2>Past meetings</h2>${past.map((ev) => `<div class="item"><div class="body">${esc(fmtLong(ev.date))}${S(ev)}<div class="meta">${esc(ev.location)}</div></div><div class="acts"><button class="btn sm" data-agm="${ev.id}">${hasAgenda(ev.id) ? ui('check') : ''}Agenda</button><button class="btn sm" data-roll="${ev.date.slice(0, 7)}">Roll</button><button class="btn sm primary" data-rpm="${ev.id}">${AG()[ev.id]?.report?.sentAt ? 'Report sent' : 'Refreshment report'}</button></div></div>`).join('')}</div>` : ''}`;
   const find = (id) => meets.find((m) => m.id === id);
   $$('[data-prev]', el).forEach((b) => b.onclick = () => { const [id, k] = b.dataset.prev.split(':'); const e = meetingEmail(find(id), k); modal({ title: 'Reminder preview', body: dmail(DB().settings.myName, `BCC: ${mem.length} members`, e.subject, `<div style="white-space:pre-wrap">${esc(e.body)}</div>`) }); });
   $$('[data-send]', el).forEach((b) => b.onclick = async () => { const [id, k] = b.dataset.send.split(':'); const ev = find(id); const e = meetingEmail(ev, k); await Mail.send({ bcc: mem.map((m) => m.email), ...e }); SAC().sentReminders[ev.id + ':' + k] = today(); Store.save(); render(); });

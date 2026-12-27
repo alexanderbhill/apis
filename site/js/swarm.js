@@ -56,7 +56,7 @@ function mkLeg(date, a, aLabel, b, bLabel, purpose, ev) {
    set in Cloudflare. Until then, Swarm estimates (straight line × 1.2) and "Open in Google Maps" links still work. */
 const Maps = {
   on: false,
-  async init() { try { const r = await fetch('/api/maps/miles?ping=1'); this.on = r.ok && !!(await r.json()).ok; } catch { this.on = false; } },
+  async init() { try { const r = await fetch('api/maps/miles?ping=1'); this.on = r.ok && !!(await r.json()).ok; } catch { this.on = false; } },
   q(place) { const P = allPlaces(); return P[place] ? `${P[place][0]},${P[place][1]}` : place; },
   dirUrl(stops) { // Google Maps directions link (free, no key): origin → waypoints → destination
     const s = stops.map((p) => this.q(p)); const u = new URLSearchParams({ api: '1', origin: s[0], destination: s.at(-1), travelmode: 'driving' });
@@ -67,7 +67,7 @@ const Maps = {
   async fill(legs) { // ask Google for any leg without a saved or Google distance
     if (!this.on) return 0; let n = 0;
     for (const l of legs) { const k = legKey(l.from, l.to); if (l.why || SW().overrides[k] != null || SW().gmiles[k] != null) continue;
-      try { const r = await fetch(`/api/maps/miles?from=${encodeURIComponent(this.q(l.from))}&to=${encodeURIComponent(this.q(l.to))}`); const j = await r.json(); if (r.ok && j.miles != null) { SW().gmiles[k] = Math.round(j.miles * 10) / 10; n++; } } catch {} }
+      try { const r = await fetch(`api/maps/miles?from=${encodeURIComponent(this.q(l.from))}&to=${encodeURIComponent(this.q(l.to))}`); const j = await r.json(); if (r.ok && j.miles != null) { SW().gmiles[k] = Math.round(j.miles * 10) / 10; n++; } } catch {} }
     if (n) Store.save(); return n;
   },
 };
@@ -78,7 +78,7 @@ PAGES.swarm = {
   render(el) {
     const due = dueItems().length;
     const st = subtabs('swarm', [['mileage', 'Weekly mileage'], ['vehicle', 'The vehicle', due || '', due > 0], ['howto', 'How to'], ['places', 'Places & maps']], 'mileage');
-    el.innerHTML = phead('swarm', markTile('swarm'), 'Swarm', `Everything about the AG vehicle: a daily check, what’s due, fuel and service, who to call in an emergency, plus the mileage log. Each week Swarm reads the AG's calendar, works out the driving with your rules, and adds the trips to <b>${esc(DB().settings.mileageWorkbook)}</b>.`) + st.html + '<div id="sw-body"></div>';
+    el.innerHTML = phead('swarm', markTile('swarm'), 'Swarm', `The AG vehicle, and the week’s driving worked out from the calendar for <b>${esc(DB().settings.mileageWorkbook)}</b>.`) + st.html + '<div id="sw-body"></div>';
     SWP[st.cur]($('#sw-body', el));
   },
 };
