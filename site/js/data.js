@@ -4,17 +4,15 @@
 'use strict';
 const DEFAULTS = {
   settings: {
-    myName: 'Alexander Hill', myEmail: 'abhill@agutah.gov', agName: 'Derek Brown', agCalendar: 'Derek Brown',
     homeLabel: 'House', homePlace: 'House (Cottonwood Heights)',
-    mileageWorkbook: '2026 AG Mileage Log', mileageSheetPattern: '{Month}', mileageColumns: 'Date, Start, Destination, Purpose, Miles',
-    combTo: '', combCc: '', sacName: "Utah Attorney General's Student Advisory Council",
-    permissionEmail: 'abhill@agutah.gov', mapsEmbedKey: '', eaName: '', eaEmail: '', cardHolder: 'Alexander Hill',
-    updateTemplate: '',
-    sacSignature: 'Alexander Hill\nStudent Advisory Council Coordinator\nOffice of the Utah Attorney General',
-    photoRoot: 'AG Photo Repository / 2026 Photos', publicFormUrl: '', requestFormUrl: '',
+    mileageWorkbook: '2026 AG Mileage Log', mileageUrl: '', mileageSheetPattern: '{Month}', mileageColumns: 'Date, Start, Destination, Purpose, Miles',
+    combTo: '', combCc: '', mapsEmbedKey: '', eaName: '', eaEmail: '', cardHolder: '', staff: [],
+    updateTemplate: '', approveEmail: null, declineEmail: null, // null: the wording in teneral.js
+    photoRoot: 'AG Photo Repository / 2026 Photos', requestFormUrl: '',
   },
   sample: {},
-  retinue: { checks: {}, notes: '' },
+  guide: {}, // guide and handbook sections you've edited, by section
+  retinue: { checks: {}, notes: '', lists: {} },
   sac: { members: [], applications: [], projects: [], graded: [], schools: [], roll: {}, slips: [], sentReminders: {}, seenMail: [] },
   swarm: { vehicle: null, service: [], logged: [], places: {}, overrides: {}, gmiles: {}, howto: {}, checks: {} },
   comb: { cards: {}, people: {}, parking: {}, added: [], requests: [], sent: [] },
@@ -70,12 +68,12 @@ function sampleCalendar() {
   // the AG's calendar: this week and next (Comb, Swarm, Pollen), plus the last month (Swarm mileage)
   const ag = [
     ev(d(nextMon, 0), '08:00', '08:30', 'Senior staff meeting', 'AG Office, Heber M. Wells Building', [A('Chief of Staff (sample)', 'cos@example.gov')]),
-    ev(d(nextMon, 0), '11:30', '13:00', 'Ogden Rotary Club luncheon: remarks on scams targeting seniors', 'Eccles Conference Center, 2415 Washington Blvd, Ogden', [A('Dana Whitlock (sample)', 'dana@example.org'), A('Marcus Feld (sample)', 'marcus@example.org')], 'Staff: Alexander Hill\nRole: 15-minute remarks on scams targeting seniors, then Q&A. Club president will introduce.\nParking: Reserved spot by the north doors; give the AG’s name at the gate.'),
+    ev(d(nextMon, 0), '11:30', '13:00', 'Ogden Rotary Club luncheon: remarks on scams targeting seniors', 'Eccles Conference Center, 2415 Washington Blvd, Ogden', [A('Dana Whitlock (sample)', 'dana@example.org'), A('Marcus Feld (sample)', 'marcus@example.org')], `Staff: ${Aide.label}\nRole: 15-minute remarks on scams targeting seniors, then Q&A. Club president will introduce.\nParking: Reserved spot by the north doors; give the AG’s name at the gate.`),
     ev(d(nextMon, 1), '09:00', '10:00', 'Meeting with Utah County Sheriff on fentanyl task force', 'Utah County Security Center, Spanish Fork', [A('Sheriff staff (sample)', 'staff@example.gov')]),
     ev(d(nextMon, 1), '14:00', '14:30', 'Media interview: KSL on data privacy enforcement', 'Microsoft Teams Meeting', [A('KSL producer (sample)', 'producer@example.com')]),
-    ev(d(nextMon, 2), '12:00', '13:00', 'Utah Valley University: Constitution Week student forum', 'Utah Valley University, Orem, Fulton Library', [A('Prof. Lena Ortiz (sample)', 'lortiz@example.edu')], 'Staff: Alexander Hill\nRole: Moderated conversation with students\nTopic: The role of a state attorney general'),
+    ev(d(nextMon, 2), '12:00', '13:00', 'Utah Valley University: Constitution Week student forum', 'Utah Valley University, Orem, Fulton Library', [A('Prof. Lena Ortiz (sample)', 'lortiz@example.edu')], `Staff: ${Aide.label}\nRole: Moderated conversation with students\nTopic: The role of a state attorney general`),
     ev(d(nextMon, 3), '10:00', '11:00', 'Legislative leadership check-in', 'Utah State Capitol, Senate Building', [A('Senate staff (sample)', 'senate@example.gov')]),
-    ev(d(nextMon, 3), '18:00', '20:00', 'Herriman city holiday dinner', 'Herriman City Hall, 5355 W Herriman Main St', [A('Mayor’s office (sample)', 'mayor@example.gov')], 'Staff: Alexander Hill\nRole: Brief greeting\nParking: City Hall west lot'),
+    ev(d(nextMon, 3), '18:00', '20:00', 'Herriman city holiday dinner', 'Herriman City Hall, 5355 W Herriman Main St', [A('Mayor’s office (sample)', 'mayor@example.gov')], `Staff: ${Aide.label}\nRole: Brief greeting\nParking: City Hall west lot`),
     ev(d(nextMon, 4), '07:15', '09:00', 'Flight to Washington, D.C. (NAAG winter meeting)', 'Salt Lake City International Airport', []),
     // this week
     ev(d(mon, 1), '12:00', '13:00', 'Park City Chamber: business roundtable on consumer protection', 'Park City Marriott, 1895 Sidewinder Dr, Park City', [A('Chamber director (sample)', 'chamber@example.org')]),
@@ -137,13 +135,13 @@ function sampleSac() {
     mail(8, 'Legacy Project - Mia Patel and Lucas Fernandez', `Attached is our joint legacy project proposal for the Student Advisory Council. Lucas Fernandez (lucas.fernandez@students.example.org) is my partner.`, -1, { name: 'Patel-Fernandez Legacy Proposal.docx', text: `Project: Know Your Rights Before You Drive.\nWe will build a 20-minute presentation for driver's ed classes at Bingham and Viewmont about what to do in a traffic stop, car crash reporting, and car-buying scams. We will ask the AG's office to review the content. We will present to at least four driver's ed classes by May and collect feedback forms. Materials: slides, a QR code to a one-page guide.` }),
   ];
   const graded = [
-    { id: 'g1', sample: true, title: 'Cyberbullying peer mentors (2025)', grade: 'A', text: 'Train 12 peer mentors at two junior highs to recognize cyberbullying, with a counselor partner and a pre/post survey.', comments: 'Strong, specific partner and a clear way to measure success. Lock in your counselor contact this month and set dates for both trainings. Think about how the program continues after you graduate: who takes it over?' },
-    { id: 'g2', sample: true, title: 'Social media awareness posts (2025)', grade: 'C', text: 'Post online safety tips on a new Instagram account.', comments: 'Good topic, but this needs more shape. Who exactly is the audience, and how will you reach them beyond your own followers? Set a number goal (posts, reach, a partner school) and a timeline. Consider partnering with a school counselor or the AG’s Internet Crimes Against Children unit to make the content trustworthy.' },
-    { id: 'g3', sample: true, title: 'Food drive for crime victims shelter (2025)', grade: 'B', text: 'Collect canned food at my high school for a shelter that serves victims of domestic violence.', comments: 'Meaningful cause and a doable plan. Connect it more directly to the AG office’s work: could you add a short awareness piece about victim resources? Confirm with the shelter what they actually need most before you start collecting.' },
+    { id: 'g1', sample: true, title: 'Cyberbullying peer mentors (2025)', text: 'Train 12 peer mentors at two junior highs to recognize cyberbullying, with a counselor partner and a pre/post survey.', comments: 'Strong, specific partner and a clear way to measure success. Lock in your counselor contact this month and set dates for both trainings. Think about how the program continues after you graduate: who takes it over?' },
+    { id: 'g2', sample: true, title: 'Social media awareness posts (2025)', text: 'Post online safety tips on a new Instagram account.', comments: 'Good topic, but this needs more shape. Who exactly is the audience, and how will you reach them beyond your own followers? Set a number goal (posts, reach, a partner school) and a timeline. Consider partnering with a school counselor or the AG’s Internet Crimes Against Children unit to make the content trustworthy.' },
+    { id: 'g3', sample: true, title: 'Food drive for crime victims shelter (2025)', text: 'Collect canned food at my high school for a shelter that serves victims of domestic violence.', comments: 'Meaningful cause and a doable plan. Connect it more directly to the AG office’s work: could you add a short awareness piece about victim resources? Confirm with the shelter what they actually need most before you start collecting.' },
   ];
   const applications = [
-    { id: 'a1', submitted: addDays(t, -3), status: 'pending', sample: true, data: { firstName: 'Jacob', lastName: 'Sorensen', email: 'jacob.sorensen@students.example.org', phone: '(435) 555-0142', birthdate: '2009-03-14', street: '100 Sample St', city: 'Cedar City', zip: '84720', school: 'Cedar High School', schoolCity: 'Cedar City', grade: 'Junior', parentName: 'Karen Sorensen', parentEmail: 'karen.s@example.com', parentPhone: '(435) 555-0198', slip: { name: 'Sorensen permission.pdf' }, slipLater: false, agree: true, attend: 'Virtually', why: 'I want to be a prosecutor someday and want to help my school learn about online scams.', passion: 'Mock trial and debate.', helped: 'I tutor middle schoolers in math every week.', accomplishment: 'Taking my mock trial team to state.', heard: 'My government teacher', leader: 'Yes', leaderWhy: 'I would set up a group chat and agenda so virtual members can take part fully.' } },
-    { id: 'a2', submitted: addDays(t, -1), status: 'pending', sample: true, data: { firstName: 'Grace', lastName: 'Okafor', email: 'grace.okafor@students.example.org', phone: '(801) 555-0177', birthdate: '2008-07-02', street: '200 Example Ave', city: 'Midvale', zip: '84047', school: 'Hillcrest High School', schoolCity: 'Midvale', grade: 'Senior', parentName: 'Chidi Okafor', parentEmail: 'chidi.o@example.com', parentPhone: '(801) 555-0111', slip: null, slipLater: true, agree: true, attend: 'In person at the Capitol', why: 'Our community deals with a lot of fentanyl problems and I want to do something about it.', passion: 'Public health and running.', helped: 'I organized a drug-awareness week at my school.', accomplishment: 'Starting a peer support club.', heard: 'A friend on the council', leader: 'No', leaderWhy: '' } },
+    { id: 'a1', submitted: addDays(t, -3), status: 'pending', sample: true, data: { firstName: 'Jacob', lastName: 'Sorensen', email: 'jacob.sorensen@students.example.org', phone: '(435) 555-0142', birthdate: '2009-03-14', street: '100 Sample St', city: 'Cedar City', zip: '84720', school: 'Cedar High School', schoolCity: 'Cedar City', grade: 'Junior', parentName: 'Karen Sorensen', parentEmail: 'karen.s@example.com', parentPhone: '(435) 555-0198', slip: null, agree: true, attend: 'Virtually', why: 'I want to be a prosecutor someday and want to help my school learn about online scams.', passion: 'Mock trial and debate.', helped: 'I tutor middle schoolers in math every week.', accomplishment: 'Taking my mock trial team to state.', heard: 'My government teacher', leader: 'Yes', leaderWhy: 'I would set up a group chat and agenda so virtual members can take part fully.' } },
+    { id: 'a2', submitted: addDays(t, -1), status: 'pending', sample: true, data: { firstName: 'Grace', lastName: 'Okafor', email: 'grace.okafor@students.example.org', phone: '(801) 555-0177', birthdate: '2008-07-02', street: '200 Example Ave', city: 'Midvale', zip: '84047', school: 'Hillcrest High School', schoolCity: 'Midvale', grade: 'Senior', parentName: 'Chidi Okafor', parentEmail: 'chidi.o@example.com', parentPhone: '(801) 555-0111', slip: null, agree: true, attend: 'In person at the Capitol', why: 'Our community deals with a lot of fentanyl problems and I want to do something about it.', passion: 'Public health and running.', helped: 'I organized a drug-awareness week at my school.', accomplishment: 'Starting a peer support club.', heard: 'A friend on the council', leader: 'No', leaderWhy: '' } },
   ];
   const schools = [
     ['Herriman High School', 'Jordan', 'Herriman'], ['Mountain Ridge High School', 'Jordan', 'Herriman'], ['West High School', 'Salt Lake', 'Salt Lake City'], ['Skyline High School', 'Granite', 'Millcreek'],
@@ -163,8 +161,7 @@ function sampleSac() {
 }
 function sampleSwarm() {
   return {
-    vehicle: { name: 'AG vehicle', year: '2024', make: 'Chevrolet', model: 'Tahoe', color: 'Black', plate: 'SAMPLE1', fo: '', regExpires: addDays(today(), 41), insurance: 'State Risk Management (card in the glovebox)', odometer: 18240, nextMiles: 20100, nextDate: addDays(today(), 50), tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), parkedAt: 'Capitol east parking garage', keys: 'One set with the aide, a spare with the chief of staff', notes: 'Keep the go-bag in the rear cargo bin. Parking pass in the visor.', sample: true },
-    service: [{ id: 'sv1', date: addDays(today(), -60), what: 'Oil change', odometer: 15100, cost: '', where: 'Set up through the VSC at the contracted shop', sample: true }, { id: 'sv2', date: addDays(today(), -12), what: 'Fuel', odometer: 17850, gallons: 19.4, where: 'State fuel site', sample: true }, { id: 'sv3', date: addDays(today(), -3), what: 'Fuel', odometer: 18240, gallons: 21.2, where: 'State fuel site', sample: true }],
+    vehicle: { name: 'AG vehicle', year: '2024', make: 'Chevrolet', model: 'Tahoe', color: 'Black', plate: 'SAMPLE1', fo: '', regExpires: addDays(today(), 41), insurance: 'State Risk Management (card in the glovebox)', odometer: 18240, nextMiles: 20100, nextDate: addDays(today(), 50), tiresLast: addDays(today(), -160), washLast: addDays(today(), -9), parkedAt: 'Capitol east parking garage', keys: 'One set with the aide, a spare with the chief of staff', notes: 'Keep the go-bag in the rear cargo bin.', sample: true },
   };
 }
 function samplePeople() {
@@ -203,7 +200,7 @@ function loadSamples(d) {
   d.sample = { inbox: sac.inbox };
   d.sac.seenMail = (d.sac.seenMail || []).filter((id) => !String(id).startsWith('mail-sample'));
   d.sac.projects = keepMine(d.sac.projects);
-  if (!d.swarm.vehicle) { d.swarm.vehicle = sw.vehicle; d.swarm.service = [...keepMine(d.swarm.service), ...sw.service]; }
+  if (!d.swarm.vehicle) { d.swarm.vehicle = sw.vehicle; }
   Object.assign(d.comb.people, samplePeople());
   d.comb.requests = [...keepMine(d.comb.requests), ...sampleRequests()];
   d.nectar.contacts = [...keepMine(d.nectar.contacts), ...sampleContacts()];

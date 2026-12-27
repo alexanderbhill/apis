@@ -25,6 +25,28 @@ const joinNames = (a) => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.
 const S = (x) => x && x.sample ? ' <span class="smp">sample</span>' : ''; // the one label every sample item carries
 const folderDate = (s) => { const d = parseYmd(s); return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}.${String(d.getFullYear()).slice(2)}`; };
 
+/* ---------- who's who ----------
+   The aide-de-camp's name and email come from Deseret Docket (whoever has Executive → Aide-de-camp there, filled in from their
+   Microsoft sign-in), so nothing here is typed in and everything changes when the person does. */
+const AG_NAME = 'Derek Brown';
+const SAC_NAME = "Utah Attorney General's Student Advisory Council";
+const COHORT = { year: 2027, label: '2027–2028' }; // the council year the application and permission form are for: change it each spring
+const OFFICE = 'Office of the Utah Attorney General';
+const Aide = {
+  name: '', email: '',
+  get label() { return this.name || 'The aide-de-camp'; },
+  get signature() { return [this.name, 'Aide-de-camp', OFFICE].filter(Boolean).join('\n'); },
+  set(a) { if (a && (a.name || a.email)) { this.name = a.name || ''; this.email = a.email || ''; } },
+  async load() { // the public forms ask on their own; inside Apis, Graph.init() sets it
+    for (const at of [['api/status', (j) => j.aide], ...(IN_DOCKET ? [['aide', (j) => j]] : [])]) {
+      if (this.name || this.email) break;
+      try { const r = await fetch(at[0], { headers: { accept: 'application/json' } }); if (r.ok) this.set(at[1](await r.json())); } catch { /* not answering */ }
+    }
+    return this;
+  },
+};
+const mailLink = () => Aide.email ? `<a href="mailto:${esc(Aide.email)}">${esc(Aide.email)}</a>` : `the ${OFFICE}`;
+
 /* ---------- saved data ----------
    Everything lives in one object. In this first version it is kept in the browser (localStorage). When the office
    backend is turned on (functions/, Cloudflare D1), Store.sync() sends it there instead; nothing else changes. */
@@ -46,6 +68,14 @@ const Store = {
     for (const r of Object.values(d.sac.roll || {})) for (const [k, v] of Object.entries(r.s || {})) if (v === 'E') r.s[k] = 'A'; // "excused" is no longer used
     if (d.nectar) delete d.nectar.follow;
     if (d.swarm.vehicle) { delete d.swarm.vehicle.vin; delete d.swarm.vehicle.fuelCard; }
+    const s = d.settings, mine = s.myName; // the name, email, AG, council name, form link and signature are no longer settings
+    const noSig = (t) => String(t || '').replace(/\{signature\}\s*$/, '').replace(s.sacSignature && String(t || '').trim().endsWith(s.sacSignature.trim()) ? s.sacSignature.trim() : /$^/, '').replace(/\n[^\n]+\n(?:Student Advisory Council Coordinator|Aide-de-camp)\nOffice of the Utah Attorney General\s*$/, '\n').trimEnd();
+    for (const k of ['adText', 'updateTemplate']) if (s[k]) s[k] = noSig(s[k]);
+    for (const p of [...(d.sac.projects || []), ...(d.sac.graded || [])]) { delete p.grade; if (p.comments) p.comments = noSig(p.comments); } // comments stay, grades go
+    if (s.cardHolder && s.cardHolder === mine) s.cardHolder = '';
+    for (const k of ['myName', 'myEmail', 'agName', 'agCalendar', 'sacName', 'permissionEmail', 'publicFormUrl', 'sacSignature']) delete s[k];
+    for (const k of Object.keys(d.retinue.checks || {})) if (/^(bag|ev):\d+$/.test(k)) delete d.retinue.checks[k]; // ticks used to go by position
+    if (!d.rev27) { d.rev27 = true; for (const a of d.sac.applications || []) { delete a.score; if (a.status === 'approved') a.emailedAt = a.emailedAt || a.submitted; } } // before this, approving opened the email
     if (d.sampleMode === undefined) { d.sampleMode = true; loadSamples(d); } // first visit: sample data everywhere, at once
   },
   save() {
@@ -144,7 +174,9 @@ const publicUrl = (page) => new URL(page, (Graph.info && Graph.info.publicUrl) |
 
 /* ---------- email: Outlook drafts now, Microsoft Graph later ----------
    Until Outlook is connected, every "send" opens a draft in Outlook on the web for you to check and send yourself.
-   Once connected (Graph Mail.Send), Mail.send() sends from your mailbox and the same buttons say "Send". */
+   Once connected (Graph Mail.Send), Mail.send() sends from your mailbox and the same buttons say "Send".
+   Messages are written without a signature: Outlook adds yours to a draft. A message sent straight from here doesn't pass
+   through Outlook's composer, so Mail.send() adds it. */
 const Mail = {
   composeUrl({ to = [], cc = [], bcc = [], subject = '', body = '' }) {
     const q = new URLSearchParams();
@@ -154,8 +186,11 @@ const Mail = {
     q.set('subject', subject); q.set('body', body);
     return `https://outlook.office.com/mail/deeplink/compose?${q.toString().replace(/\+/g, '%20')}`;
   },
+  signed(msg) {
+    return { ...msg, body: `${msg.body || ''}\n${Aide.signature}`, ...(msg.html ? { html: `${msg.html}<p>${esc(Aide.signature).replace(/\n/g, '<br>')}</p>` } : {}) };
+  },
   async send(msg) {
-    if (Graph.connected) { const r = await Graph.sendMail(msg); toast(r.ok ? 'Sent from your Outlook' : 'Outlook did not send it: ' + (r.error || 'unknown error')); return r.ok; }
+    if (Graph.connected) { if (!msg.plain) msg = this.signed(msg); const r = await Graph.sendMail(msg); toast(r.ok ? 'Sent from your Outlook' : 'Outlook did not send it: ' + (r.error || 'unknown error')); return r.ok; }
     const url = this.composeUrl(msg);
     if (url.length > 7500) { // very long bodies don't fit in a link; copy and open a blank draft
       await copyText(msg.body, msg.html);
@@ -163,6 +198,11 @@ const Mail = {
       window.open(this.composeUrl({ ...msg, body: '' }), '_blank', 'noopener');
     } else window.open(url, '_blank', 'noopener');
     return true;
+  },
+  /* Open one draft right away. False when the browser blocked the window, so a batch knows which ones to try again. */
+  openDraft(msg) {
+    const url = this.composeUrl(msg); if (url.length > 7500) { this.send(msg); return true; }
+    const w = window.open(url, '_blank'); if (!w) return false; try { w.opener = null; } catch { /* already on Outlook */ } return true;
   },
   label() { return Graph.connected ? 'Send' : 'Open draft in Outlook'; },
 };
@@ -228,7 +268,7 @@ const SUB_ICON = {
   'teneral:overview': 'home', 'teneral:roster': 'users', 'teneral:roll': 'check', 'teneral:slips': 'sign', 'teneral:applications': 'inbox', 'teneral:projects': 'star', 'teneral:meetings': 'calendar', 'teneral:outreach': 'school',
   'swarm:mileage': 'chart', 'swarm:vehicle': 'car', 'swarm:howto': 'book', 'swarm:places': 'map',
   'comb:week': 'calendar', 'comb:requests': 'inbox', 'comb:parking': 'pin',
-  'apiary:settings': 'gear', 'apiary:connect': 'link', 'apiary:data': 'database', 'apiary:maintain': 'book',
+  'apiary:guide': 'clipboard', 'apiary:settings': 'gear', 'apiary:connect': 'link', 'apiary:data': 'database', 'apiary:maintain': 'book',
 };
 /* Card headings get an icon by what they say, so every page matches without repeating the markup. */
 const HEAD_ICON = [[/^next up|^next meeting|^events this week|^past (30|meet)|^meetings/i, 'calendar'], [/^needs (you|attention)|^missing|^haven/i, 'alert'], [/^where our members/i, 'map'], [/^chair and/i, 'star'], [/^roll|before (you|each)|checklist/i, 'clipboard'], [/^the year at/i, 'table'],

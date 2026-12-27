@@ -1,5 +1,5 @@
-// Microsoft Graph for Apis (app-only, client credentials). Turned on when MS_TENANT_ID, MS_CLIENT_ID,
-// MS_CLIENT_SECRET and MS_MAILBOX are set. See docs/IT-HANDOFF.md for the permissions IT grants.
+// Microsoft Graph for Apis (app-only, client credentials). Turned on when MS_TENANT_ID, MS_CLIENT_ID
+// and MS_CLIENT_SECRET are set. MS_MAILBOX is the signed-in aide-de-camp's own mailbox unless it is set. See docs/IT-HANDOFF.md for the permissions IT grants.
 const G = 'https://graph.microsoft.com/v1.0';
 let cached = { token: '', exp: 0 };
 
@@ -53,10 +53,12 @@ export async function calendarEvents(env, from, to, calendar) {
   return out.filter((e) => !e.isCancelled).map((e) => ({
     id: e.id, subject: e.subject || '(no title)',
     date: e.start.dateTime.slice(0, 10), start: e.start.dateTime.slice(11, 16), end: e.end.dateTime.slice(11, 16),
-    location: e.location?.displayName || '', joinUrl: e.onlineMeeting?.joinUrl || '', body: e.bodyPreview || '', categories: e.categories || [],
+    location: e.location?.displayName || '', joinUrl: zoomIn(`${e.location?.displayName || ''}\n${e.bodyPreview || ''}`) || e.onlineMeeting?.joinUrl || '', body: e.bodyPreview || '', categories: e.categories || [],
     attendees: (e.attendees || []).map((a) => ({ name: a.emailAddress?.name || a.emailAddress?.address, email: a.emailAddress?.address })),
   }));
 }
+
+const zoomIn = (t) => (t.match(/https:\/\/[\w.-]*zoom(?:gov)?\.(?:us|com)\/[^\s<>")]+/i) || [''])[0]; // a Zoom link typed in the event
 
 // Messages matching a search, with the text of the first Word or text attachment.
 export async function searchMail(env, q, since) {
@@ -93,7 +95,6 @@ export async function createEvent(env, e) {
     location: { displayName: e.location || '' },
     attendees: (e.attendees || []).filter((a) => a.email).map((a) => ({ emailAddress: { address: a.email, name: a.name || a.email }, type: 'required' })),
   };
-  if (e.teams) { body.isOnlineMeeting = true; body.onlineMeetingProvider = 'teamsForBusiness'; }
   const j = await g(env, `/users/${u(box)}/events`, { method: 'POST', body });
   return { id: j.id, webLink: j.webLink };
 }
@@ -102,10 +103,22 @@ export async function sendMail(env, m) {
   await g(env, `/users/${u(env.MS_MAILBOX)}/sendMail`, { method: 'POST', body: { message: { subject: m.subject || '', body: { contentType: m.html ? 'HTML' : 'Text', content: m.html || m.body || '' }, toRecipients: rcp(m.to), ccRecipients: rcp(m.cc), bccRecipients: rcp(m.bcc) }, saveToSentItems: true } });
 }
 
-// Append rows under the last used row of a worksheet in the shared mileage workbook (MS_MILEAGE_DRIVE_ID + MS_MILEAGE_ITEM_ID).
-export async function excelAppend(env, sheet, rows) {
-  if (!env.MS_MILEAGE_DRIVE_ID || !env.MS_MILEAGE_ITEM_ID) throw new Error('The mileage workbook is not set up (MS_MILEAGE_DRIVE_ID, MS_MILEAGE_ITEM_ID).');
-  const wb = `/drives/${u(env.MS_MILEAGE_DRIVE_ID)}/items/${u(env.MS_MILEAGE_ITEM_ID)}/workbook/worksheets('${u(sheet)}')`;
+// Which workbook: the SharePoint Share link saved in Apiary (like Deseret Docket's shared workbooks), or else the
+// MS_MILEAGE_DRIVE_ID and MS_MILEAGE_ITEM_ID settings.
+export const SHARE_LINK = /^https:\/\/([a-z0-9-]+\.)*(sharepoint\.com|onedrive\.live\.com|1drv\.ms|office\.com)\//i;
+async function workbook(env, url) {
+  if (url) {
+    if (!SHARE_LINK.test(url)) throw new Error('The mileage workbook needs its Share link from SharePoint.');
+    const id = 'u!' + btoa(String.fromCharCode(...new TextEncoder().encode(url))).replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-');
+    const f = await g(env, `/shares/${id}/driveItem?$select=id,parentReference`);
+    return `/drives/${u(f.parentReference.driveId)}/items/${u(f.id)}`;
+  }
+  if (!env.MS_MILEAGE_DRIVE_ID || !env.MS_MILEAGE_ITEM_ID) throw new Error('Add the mileage workbook’s Share link in Apiary → Settings.');
+  return `/drives/${u(env.MS_MILEAGE_DRIVE_ID)}/items/${u(env.MS_MILEAGE_ITEM_ID)}`;
+}
+// Append rows under the last used row of a worksheet in the shared mileage workbook.
+export async function excelAppend(env, sheet, rows, url) {
+  const wb = `${await workbook(env, url)}/workbook/worksheets('${u(sheet)}')`;
   const used = await g(env, `${wb}/usedRange(valuesOnly=true)?$select=address,rowCount`);
   const lastRow = +(used.address || 'A0').split('!').pop().split(':').pop().replace(/[A-Z]/g, '') || 0;
   const start = lastRow + 1, end = start + rows.length - 1;

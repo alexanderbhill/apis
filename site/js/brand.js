@@ -1,21 +1,12 @@
-/* Apis brand marks. The Apis bee (masthead, favicon, link preview) is a single-line bee seen from above.
-   Every page has a line icon in one family: 24px grid, 1.7 stroke, round joins, hexagons where they fit.
-   Comb (three cells) set the style; the others follow it. */
+/* Apis brand marks. The Apis bee (masthead, favicon, link preview) is a honeybee seen from above, in the same honey, brown
+   and white as Deseret Docket's bee. Every page has a line icon in one family: 24px grid, 1.7 stroke, round joins, hexagons
+   where they fit. Comb (three cells) set the style; the others follow it. */
 'use strict';
 const LOGO = {
-  /* A single-line bee seen from above: round head, a long tapered body with two banded stripes, and two leaf wings.
-     One stroke weight, gold on navy, so it reads at 16 px and at poster size. */
-  apis: (size = 40, cls = '', ink = '#e9d8a6', ground = '#002147') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Apis">
-  <g fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M32 29.5C23.5 30.5 8.6 27.6 8.2 20.4 7.8 13.6 21.4 13.2 32 26.5z" fill="${ink}" fill-opacity=".14"/>
-    <path d="M32 29.5C40.5 30.5 55.4 27.6 55.8 20.4 56.2 13.6 42.6 13.2 32 26.5z" fill="${ink}" fill-opacity=".14"/>
-    <path d="M32 21.6c5.4 0 8 5.6 8 12.4 0 9.6-4.4 16.6-8 23-3.6-6.4-8-13.4-8-23 0-6.8 2.6-12.4 8-12.4z" fill="${ground}"/>
-    <path d="M24.3 36.4c5 2.6 10.4 2.6 15.4 0M26 44.4c4 2 8 2 12 0"/>
-    <path d="M30.6 13.4C29.6 10.2 27.4 8.2 24.4 7.6M33.4 13.4C34.4 10.2 36.6 8.2 39.6 7.6"/>
-  </g>
-  <circle cx="32" cy="16.4" r="3.4" fill="${ink}"/>
-</svg>`,
+  apis: (size = 40, cls = '') => `<svg class="mark ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Apis"><g stroke="#2a2418" stroke-width="2" stroke-linecap="round" fill="none"><path d="M26.6 24.5 20 20.6M37.4 24.5 44 20.6M25.4 34.5l-7.6 3.4-2 5M38.6 34.5l7.6 3.4 2 5M25 41l-5.4 6-.4 5M39 41l5.4 6 .4 5"/><path d="M29.2 9.6C28.4 6 26 3.8 22.6 3.4M34.8 9.6C35.6 6 38 3.8 41.4 3.4"/></g><g fill="#f7fafc" stroke="#2a2418" stroke-width="1.5" stroke-linejoin="round"><path d="M28 27.5C22 25.5 10 29 8.2 35.4 7 40 14 41.4 19.6 38 24 35.3 27 31 28 27.5z"/><path d="M36 27.5C42 25.5 54 29 55.8 35.4 57 40 50 41.4 44.4 38 40 35.3 37 31 36 27.5z"/><path d="M28.5 24C22 14.5 8 11 3.8 17 0.4 22.5 8.5 29.5 17.5 29.2 22.5 29 26.5 27 28.5 24z"/><path d="M35.5 24C42 14.5 56 11 60.2 17 63.6 22.5 55.5 29.5 46.5 29.2 41.5 29 37.5 27 35.5 24z"/></g><clipPath id="apisbody"><path d="M32 28.5c6.6 0 10.4 5.3 10.4 12.3C42.4 50 37 57.6 32 61 27 57.6 21.6 50 21.6 40.8c0-7 3.8-12.3 10.4-12.3z"/></clipPath><path d="M32 28.5c6.6 0 10.4 5.3 10.4 12.3C42.4 50 37 57.6 32 61 27 57.6 21.6 50 21.6 40.8c0-7 3.8-12.3 10.4-12.3z" fill="#e3a52a"/><g clip-path="url(#apisbody)" fill="none" stroke="#2a2418" stroke-width="4"><path d="M20 36.5q12 4 24 0M20 44q12 4 24 0M20 51.5q12 4 24 0"/></g><path d="M29 57.5 32 62.5l3-5z" fill="#2a2418"/><path d="M32 28.5c6.6 0 10.4 5.3 10.4 12.3C42.4 50 37 57.6 32 61 27 57.6 21.6 50 21.6 40.8c0-7 3.8-12.3 10.4-12.3z" fill="none" stroke="#2a2418" stroke-width="1.5"/><ellipse cx="32" cy="23.2" rx="8.6" ry="7.8" fill="#e3a52a" stroke="#2a2418" stroke-width="1.5"/><path d="M32 8.4c4.6 0 7 2.7 7 5.7s-3 4.9-7 4.9-7-1.9-7-4.9 2.4-5.7 7-5.7z" fill="#2a2418"/><ellipse cx="27.4" cy="13.2" rx="1.5" ry="2.2" fill="#e3a52a" transform="rotate(18 27.4 13.2)"/><ellipse cx="36.6" cy="13.2" rx="1.5" ry="2.2" fill="#e3a52a" transform="rotate(-18 36.6 13.2)"/></svg>`,
 };
+/* The Attorney General's seal, used on the student application and the parent permission form. */
+const agSeal = (size = 56) => `<img class="agseal" src="brand/ag-seal.png" width="${size}" height="${size}" alt="Seal of the Office of the Attorney General, State of Utah">`;
 
 /* Small interface icons, the same set Deseret Docket uses. */
 const UI_ICONS = {

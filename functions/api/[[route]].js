@@ -1,7 +1,7 @@
 // Apis backend (Cloudflare Pages Functions).
 //
-//   GET  /api/status                 what's connected, and is this the coordinator?
-//   POST /api/apply                  public: the council application (D1, slip in R2)     GET: is the window open?
+//   GET  /api/status                 what's connected, is this the aide-de-camp, and the aide's name and work email
+//   POST /api/apply                  public: the council application (D1)     GET: is the window open?
 //   POST /api/permission             public: a signed parent permission form (D1, PDF in R2)
 //   POST /api/requests               public: a request for the Attorney General
 //   GET  /api/applications, /api/slip/:id, /api/permissions, /api/permissions/:id, /api/requests     coordinator
@@ -10,7 +10,7 @@
 //   POST /api/graph/send, /api/graph/events, /api/graph/excel/append                                  coordinator
 //
 // "Coordinator" is decided in lib/who.js.
-import { who } from '../lib/who.js';
+import { who, aideOf, withMailbox } from '../lib/who.js';
 import { graphReady, calendarEvents, searchMail, sendMail, excelAppend, createEvent } from '../lib/graph.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -41,11 +41,12 @@ async function tooMany(env, request) {
   return false;
 }
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest({ request, env: settings, params }) {
+  const env = withMailbox(request, settings);
   const url = new URL(request.url);
   const route = (params.route || []).join('/');
   try {
-    if (route === 'status') { const me = who(request, env); return json({ backend: true, signedIn: !!me, graph: graphReady(env) && !!me, store: !!env.DB && !!me, files: !!env.SLIPS, publicUrl: env.PUBLIC_URL || '', user: me || null }); }
+    if (route === 'status') { const me = who(request, env); return json({ backend: true, signedIn: !!me, graph: graphReady(env) && !!me, store: !!env.DB && !!me, files: !!env.SLIPS, publicUrl: env.PUBLIC_URL || '', user: me || null, aide: await aideOf(request, env) }); }
 
     if (route === 'apply' && request.method === 'GET') { // is the application window open? APPLY_OPENS / APPLY_CLOSES as YYYY-MM-DD
       const t = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
@@ -62,18 +63,9 @@ export async function onRequest({ request, env, params }) {
       await ensureTables(env);
       if (await tooMany(env, request)) return json({ error: 'Too many forms were sent from here. Try again in an hour.' }, 429);
       const id = crypto.randomUUID();
-      let slipKey = null, slipName = null;
-      const slip = form.get('slip');
-      if (slip && typeof slip === 'object' && slip.size) {
-        if (slip.size > 10 * 1024 * 1024) return json({ error: 'The permission slip must be under 10 MB.' }, 413);
-        if (!env.SLIPS) return json({ error: 'File storage is not set up yet.' }, 503);
-        slipName = String(slip.name || 'permission-slip').slice(0, 120);
-        slipKey = `slips/${id}/${slipName.replace(/[^\w.\- ]/g, '_')}`;
-        await env.SLIPS.put(slipKey, slip.stream(), { httpMetadata: { contentType: slip.type || 'application/octet-stream' } });
-        data.slip = { name: slipName };
-      } else data.slip = null;
+      data.slip = null; // parents sign the permission form online (or email it); nothing is uploaded here
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-      await env.DB.prepare('INSERT INTO applications (id, submitted, status, data, slip_key, slip_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, today, 'pending', JSON.stringify(data), slipKey, slipName, request.headers.get('CF-Connecting-IP') || '').run();
+      await env.DB.prepare('INSERT INTO applications (id, submitted, status, data, slip_key, slip_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, today, 'pending', JSON.stringify(data), null, null, request.headers.get('CF-Connecting-IP') || '').run();
       return json({ ok: true });
     }
 
@@ -166,7 +158,7 @@ export async function onRequest({ request, env, params }) {
         return json({ ok: true, ...(await createEvent(env, b)) });
       }
       if (what === 'send' && request.method === 'POST') { await sendMail(env, await request.json()); return json({ ok: true }); }
-      if (what === 'excel/append' && request.method === 'POST') { const b = await request.json(); return json({ ok: true, ...(await excelAppend(env, b.sheet, b.rows)) }); }
+      if (what === 'excel/append' && request.method === 'POST') { const b = await request.json(); return json({ ok: true, ...(await excelAppend(env, b.sheet, b.rows, b.url)) }); }
     }
     return json({ error: 'Not found' }, 404);
   } catch (e) {

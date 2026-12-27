@@ -12,7 +12,17 @@ function d1() {
 }
 const files = new Map(), SLIPS = { async put(k, v) { files.set(k, v); }, async get(k) { return files.has(k) ? { body: files.get(k), httpMetadata: {} } : null; } };
 const env = { DB: d1(), SLIPS, DOCKET_KEY: 'k'.repeat(40) };
-const DOCKET = { 'X-Docket-Key': env.DOCKET_KEY, 'X-Docket-User': encodeURIComponent('Aide@agutah.gov') };
+const DOCKET = { 'X-Docket-Key': env.DOCKET_KEY, 'X-Docket-User': encodeURIComponent('Aide@agutah.gov'), 'X-Docket-Name': encodeURIComponent('Jamie Rivera') };
+let docketAide = { name: 'Jamie Rivera', email: 'jrivera@agutah.gov' }, calls = [];
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u); calls.push({ u, body: o.body });
+  if (u === 'https://deseret-docket.pages.dev/apis/aide') return new Response(JSON.stringify(docketAide));
+  if (u.includes('/oauth2/')) return new Response(JSON.stringify({ access_token: 't', expires_in: 3600 }));
+  if (u.includes('/shares/')) return new Response(JSON.stringify({ id: 'item1', parentReference: { driveId: 'drive1' } }));
+  if (u.includes('/usedRange')) return new Response(JSON.stringify({ address: 'January!A1:E12' }));
+  if (u.includes('graph.microsoft.com')) return new Response(null, { status: 202 });
+  throw new Error('unexpected fetch ' + u);
+};
 const O = 'https://apis.test';
 async function call(path, { method = 'GET', body, headers = {}, e = env } = {}) {
   const request = new Request(O + path, { method, headers, body });
@@ -65,4 +75,24 @@ test('event requests, and the hourly limit', async () => {
 test('before setup, nothing private is open and the site still loads', async () => {
   const e = {}; assert.equal((await call('/', { e })).status, 200);
   assert.equal((await call('/api/data', { e, headers: { 'X-Docket-Key': '', 'X-Docket-User': 'x' } })).status, 403);
+});
+
+test('the aide-de-camp comes from Deseret Docket, for the public forms too', async () => {
+  assert.deepEqual((await call('/api/status', { headers: DOCKET })).j.aide, { name: 'Jamie Rivera', email: 'aide@agutah.gov' });
+  assert.equal((await call('/api/status', { headers: { 'X-Docket-User': 'evil@example.com', 'X-Docket-Name': 'Evil' } })).j.aide.name, 'Jamie Rivera', 'a visitor can’t name themselves');
+});
+test('applications: no upload, and the answers are kept', async () => {
+  const f = new FormData(); f.append('data', JSON.stringify({ firstName: 'A', lastName: 'B', email: 'a@x.org', parentEmail: 'p@x.org', agree: true, grade: 'Other', gradeOther: 'Homeschool', slip: { name: 'x' } })); f.append('slip', new Blob(['x']), 'x.pdf');
+  assert.equal((await call('/api/apply', { method: 'POST', body: f, headers: { 'CF-Connecting-IP': '9' } })).status, 200);
+  const a = (await call('/api/applications', { headers: DOCKET })).j.applications[0]; assert.equal(a.data.gradeOther, 'Homeschool'); assert.equal(a.data.slip, null);
+});
+test('Microsoft 365: sends from the aide’s own mailbox, and writes to the workbook by its Share link', async () => {
+  const e = { ...env, MS_TENANT_ID: 't', MS_CLIENT_ID: 'c', MS_CLIENT_SECRET: 's' };
+  assert.equal((await call('/api/status', { headers: DOCKET, e })).j.graph, true); assert.equal((await call('/api/status', { e })).j.graph, false);
+  calls = []; assert.equal((await call('/api/graph/send', { ...json({ to: ['x@x.org'], subject: 's', html: '<p>h</p>' }, DOCKET), e })).status, 200);
+  assert.ok(calls.some((c) => c.u.includes('/users/aide%40agutah.gov/sendMail')));
+  calls = []; const add = (url) => call('/api/graph/excel/append', { ...json({ sheet: 'January', rows: [['1/2/2027', 'House', 'Lehi', 'Lunch', 20]], url }, DOCKET), e });
+  assert.equal((await add('https://agutah.sharepoint.com/:x:/s/ag/abc')).j.range, 'A13:E13');
+  assert.ok(calls.some((c) => c.u.includes('/drives/drive1/items/item1/workbook/worksheets'))); assert.ok(calls.some((c) => /\/shares\/u![\w-]+\/driveItem/.test(c.u)));
+  assert.equal((await add('https://evil.example/x')).status, 500);
 });

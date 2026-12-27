@@ -7,7 +7,7 @@
 'use strict';
 
 /* ---------- making events ---------- */
-const evBody = (f) => [f.staff && `Staff: ${f.staff}`, f.role && `Role: ${f.role}`, f.topic && `Topic: ${f.topic}`, f.parking && `Parking: ${f.parking}`, f.notes].filter(Boolean).join('\n'); // Comb reads these lines back
+const evBody = (f) => [f.zoom && `Join by Zoom: ${f.zoom}`, f.staff && `Staff: ${f.staff}`, f.role && `Role: ${f.role}`, f.topic && `Topic: ${f.topic}`, f.parking && `Parking: ${f.parking}`, f.notes].filter(Boolean).join('\n'); // Comb reads these lines back
 const isoLocal = (d, t) => `${d}T${t || '09:00'}:00`;
 function outlookComposeUrl(ev) {
   const q = new URLSearchParams({ subject: ev.subject, startdt: isoLocal(ev.date, ev.start), enddt: isoLocal(ev.date, ev.end || addMin(ev.start || '09:00', 60)), location: ev.location || '', body: ev.body || '' });
@@ -21,50 +21,85 @@ function icsFile(ev) {
     `DTSTART;TZID=America/Denver:${dt(ev.date, ev.start)}`, `DTEND;TZID=America/Denver:${dt(ev.date, ev.end || addMin(ev.start || '09:00', 60))}`, `SUMMARY:${escI(ev.subject)}`, `LOCATION:${escI(ev.location)}`, `DESCRIPTION:${escI(ev.body)}`,
     ...(ev.attendees || []).filter((a) => a.email).map((a) => `ATTENDEE;CN=${escI(a.name || a.email)}:mailto:${a.email}`), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
-const calName = (c) => c === 'mine' ? 'your calendar' : `${DB().settings.agName}’s calendar`;
+const calName = (c) => c === 'mine' ? 'your calendar' : `${AG_NAME}’s calendar`;
 /* Send an Apis event to Outlook. Connected: straight onto the calendar. Not yet: open it in Outlook on the web
    (pick the calendar there), or download a calendar file, then mark it added. */
 async function pushToOutlook(ev, after) {
   if (Graph.connected) {
-    const r = await Graph.createEvent({ calendar: ev.cal || 'ag', subject: ev.subject, date: ev.date, start: ev.start, end: ev.end, location: ev.location, body: ev.body, attendees: ev.attendees, teams: !!ev.teams });
-    if (r.ok) { ev.outlook = { status: 'in', id: r.id, date: today() }; Store.save(); toast(`Added to ${calName(ev.cal)} in Outlook`); }
+    const r = await Graph.createEvent({ calendar: ev.cal || 'ag', subject: ev.subject, date: ev.date, start: ev.start, end: ev.end, location: ev.location, body: ev.body, attendees: ev.attendees });
+    if (r.ok) { ev.outlook = { status: 'in', id: r.id, date: today() }; Store.save(); toast(`Added to ${calName(ev.cal)} in Outlook`); if (ev.members && !ev.invitedAt) await emailMembers(ev); }
     else toast('Outlook didn’t accept it: ' + r.error);
     after && after(); return;
   }
   const md = modal({ title: 'Add it to Outlook', body: `<p><b>${esc(ev.subject)}</b> · ${esc(fmtLong(ev.date))}, ${esc(fmtTime(ev.start))}${ev.end ? '–' + esc(fmtTime(ev.end)) : ''}</p>
-    <p class="small">Until Microsoft 365 is connected, Apis can’t write to Outlook itself. Open the event in Outlook on the web (everything is filled in${ev.cal === 'ag' ? `; choose <b>${esc(DB().settings.agCalendar)}</b>’s calendar at the top before saving` : ''}${ev.teams ? ', and switch on <b>Teams meeting</b>' : ''}), or download a calendar file. Then mark it added.</p>`,
+    <p class="small">Until Microsoft 365 is connected, Apis can’t write to Outlook itself. Open the event in Outlook on the web (everything is filled in${ev.cal === 'ag' ? `; choose <b>${esc(AG_NAME)}</b>’s calendar at the top before saving` : ''}), or download a calendar file. Then mark it added.</p>${ev.members ? `<div class="card tight flat"><div class="spread"><span>Email all ${plural(activeMembers().length, 'council member')} by BCC</span><button class="btn" data-mem>${ev.invitedAt ? 'Open the draft again' : 'Open the email draft'}</button></div></div>` : ''}`,
     foot: `<button class="btn primary" data-ol>Open in Outlook calendar</button><button class="btn" data-ics>Calendar file (.ics)</button><span style="flex:1"></span><button class="btn" data-done>Mark as added to Outlook</button>` });
+  const mem = $('[data-mem]', md.el); if (mem) mem.onclick = () => emailMembers(ev);
   $('[data-ol]', md.el).onclick = () => window.open(outlookComposeUrl(ev), '_blank', 'noopener');
   $('[data-ics]', md.el).onclick = () => download(`${ev.subject.replace(/[^\w ]+/g, '').slice(0, 50) || 'event'}.ics`, icsFile(ev), 'text/calendar');
   $('[data-done]', md.el).onclick = () => { ev.outlook = { status: 'in', date: today(), manual: true }; Store.save(); md.close(); after ? after() : render(); };
 }
+/* The email council members get about a meeting: one message, everyone in BCC, so no student sees another's address. */
+async function emailMembers(ev) {
+  const list = activeMembers().filter((m) => m.email && !(Graph.connected && m.sample));
+  if (!list.length) return toast('No council members to email');
+  const ok = await Mail.send({ to: [Aide.email].filter(Boolean), bcc: list.map((m) => m.email), subject: `${ev.subject}: ${fmtDate(ev.date, { weekday: 'long', month: 'long', day: 'numeric' })}`,
+    body: `Hi everyone,\n\n${ev.council ? 'Please put our next council meeting on your calendar.' : `You’re invited to ${ev.subject}.`}\n\nWhen: ${fmtLong(ev.date)}, ${fmtTime(ev.start)}${ev.end ? `–${fmtTime(ev.end)}` : ''}\nWhere: ${ev.location || 'Zoom'}\n${ev.joinUrl ? `Join by Zoom: ${ev.joinUrl}\n` : ''}${ev.notes ? `\n${ev.notes}\n` : ''}\nIf you can't make it, reply and let me know.\n\nSee you there,` });
+  if (ok) { ev.invitedAt = today(); Store.save(); }
+}
+/* Tick staff to invite, and add people with their emails. The list is saved for next time. chosen: a Set of emails, or null in
+   Settings, where the list is only edited. */
+function staffPicker(host, chosen) {
+  const list = DB().settings.staff;
+  host.innerHTML = `${list.length ? `<div class="rollmini">${list.map((p, i) => `<div class="spread" style="flex-wrap:nowrap"><label class="check" style="margin:3px 0">${chosen ? `<input type="checkbox" data-st="${i}" ${chosen.has(p.email) ? 'checked' : ''}>` : ''}<span>${esc(p.name)} <span class="tiny muted">${esc(p.email)}</span></span></label><button type="button" class="linkbtn tiny" data-srm="${i}" aria-label="Take ${esc(p.name)} off the list">Remove</button></div>`).join('')}</div>` : '<p class="small muted" style="margin:0 0 8px">Nobody on the list yet. Add someone below.</p>'}
+    <div class="staffadd"><input type="text" data-sn placeholder="Name" aria-label="Staff member’s name"><input type="email" data-se placeholder="name@agutah.gov" aria-label="Staff member’s email"><button type="button" class="btn" data-sadd>Add</button></div>`;
+  $$('[data-st]', host).forEach((c) => c.onchange = () => { const e = list[+c.dataset.st].email; if (c.checked) chosen.add(e); else chosen.delete(e); });
+  $$('[data-srm]', host).forEach((b) => b.onclick = () => { const [p] = list.splice(+b.dataset.srm, 1); if (chosen) chosen.delete(p.email); Store.save(); staffPicker(host, chosen); });
+  const add = () => {
+    const email = $('[data-se]', host).value.trim().toLowerCase(), name = $('[data-sn]', host).value.trim() || email.split('@')[0];
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Add their email address');
+    if (!list.some((p) => p.email === email)) { list.push({ name, email }); list.sort((a, b) => a.name.localeCompare(b.name)); }
+    if (chosen) chosen.add(email); Store.save(); staffPicker(host, chosen); $('[data-sn]', host).focus();
+  };
+  $('[data-sadd]', host).onclick = add; $('[data-se]', host).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+}
+/* preset.council: a Student Advisory Council meeting. It asks only for what a council meeting needs; an AG event also asks for
+   the AG's role, topic and parking, because its Comb card uses them. */
 function newEvent(preset = {}) {
-  const p = Object.assign({ cal: 'ag', kind: 'Meeting', date: addDays(today(), 1), start: '10:00', end: '11:00', teams: false }, preset);
+  const p = Object.assign({ cal: 'ag', kind: 'Meeting', date: addDays(today(), 1), start: '10:00', end: '11:00', zoom: false }, preset);
   const f = (id, l, v = '', t = 'text', extra = '') => `<div class="field"><label for="ne-${id}">${l}</label><input id="ne-${id}" type="${t}" value="${esc(v)}" ${extra}></div>`;
   const ta = (id, l, v = '', h = '') => `<div class="field"><label for="ne-${id}">${l}</label><textarea id="ne-${id}" style="min-height:70px">${esc(v)}</textarea>${h ? `<div class="hint">${h}</div>` : ''}</div>`;
-  const md = modal({ title: 'New event', wide: true, body: `<p class="desc">Make the event here and Apis puts it on the calendar in Outlook${Graph.connected ? '' : ' (until Microsoft 365 is connected, it opens in Outlook for you to save)'}. It appears in Comb right away with its card filled in.</p>
+  const nMem = activeMembers().length, chosen = new Set();
+  const md = modal({ title: p.council ? 'Schedule a council meeting' : 'New event', wide: true, body: `<p class="desc">Make the event here and Apis puts it on the calendar in Outlook${Graph.connected ? '' : ' (until Microsoft 365 is connected, it opens in Outlook for you to save)'}. ${p.council ? '' : ' It appears in Comb right away with its card filled in.'}</p>
     <div class="grid2"><div>
-      <div class="field"><span class="flabel">Calendar</span><div class="seg" id="ne-cal"><button data-c="ag" class="${p.cal === 'ag' ? 'on' : ''}">${esc(DB().settings.agName)}’s calendar</button><button data-c="mine" class="${p.cal === 'mine' ? 'on' : ''}">My calendar</button></div></div>
+      <div class="field"><span class="flabel">Calendar</span><div class="seg" id="ne-cal"><button data-c="ag" class="${p.cal === 'ag' ? 'on' : ''}">${esc(AG_NAME)}’s calendar</button><button data-c="mine" class="${p.cal === 'mine' ? 'on' : ''}">My calendar</button></div></div>
       ${f('subj', 'Title', p.subject || '')}
       <div class="grid2"><div class="field"><label for="ne-kind">Type</label><select id="ne-kind">${KINDS.map((k) => `<option ${k === p.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>${f('date', 'Date', p.date, 'date')}</div>
       <div class="grid2">${f('start', 'Starts', p.start, 'time')}${f('end', 'Ends', p.end, 'time')}</div>
-      ${f('loc', 'Location', p.location || '', 'text', 'placeholder="Address, or Microsoft Teams"')}
-      <label class="check"><input type="checkbox" id="ne-teams" ${p.teams ? 'checked' : ''}> Add a Teams meeting link</label>
-      ${ta('inv', 'Invite (emails, separated by commas)', p.invite || '', 'Each person gets an Outlook invitation.')}
+      ${f('loc', 'Location', p.location || '', 'text', 'placeholder="Address, or Zoom"')}
+      <label class="check"><input type="checkbox" id="ne-zoom" ${p.zoom ? 'checked' : ''}> <span>Add a Zoom meeting link</span></label>
+      <div class="field" id="ne-zoomw" ${p.zoom ? '' : 'hidden'}><label for="ne-zurl">Zoom link</label><input id="ne-zurl" type="url" placeholder="https://utah-gov.zoom.us/j/…" value="${esc(p.zoomUrl || '')}"></div>
+      <label class="check"><input type="checkbox" id="ne-mem" ${p.council && nMem ? 'checked' : ''} ${nMem ? '' : 'disabled'}> <span>Invite all ${nMem} current council members<span class="hint" style="display:block">They get one email by BCC, so nobody sees anyone else’s address.</span></span></label>
+      ${p.council ? '' : ta('inv', 'Invite others (emails, separated by commas)', p.invite || '', 'Each person gets an Outlook invitation.')}
     </div><div>
-      ${ta('staff', 'Staff', p.staff || '')}${ta('role', 'The AG’s role', p.role || '')}${f('topic', 'Topic', p.topic || '')}
-      ${ta('park', 'Parking', p.parking || '', 'Where to drop off and park, which pass, who meets the car.')}${ta('notes', 'Notes', p.notes || '')}
+      <div class="field"><span class="flabel">Staff to invite</span><div id="ne-staff"></div></div>${p.council ? '' : `${ta('role', 'The AG’s role', p.role || '')}${f('topic', 'Topic', p.topic || '')}
+      ${ta('park', 'Parking', p.parking || '', 'Where to drop off and park, who meets the car.')}`}${ta('notes', 'Notes', p.notes || '')}
     </div></div>`,
     foot: `<button class="btn primary" data-save>${Graph.connected ? 'Create in Outlook' : 'Create and add to Outlook'}</button><button class="btn" data-x>Cancel</button>` });
   let cal = p.cal;
+  staffPicker($('#ne-staff', md.el), chosen);
+  $('#ne-zoom', md.el).onchange = (e) => { $('#ne-zoomw', md.el).hidden = !e.target.checked; if (e.target.checked) $('#ne-zurl', md.el).focus(); };
   $$('#ne-cal [data-c]', md.el).forEach((b) => b.onclick = () => { cal = b.dataset.c; $$('#ne-cal [data-c]', md.el).forEach((x) => x.classList.toggle('on', x === b)); });
   $('[data-save]', md.el).onclick = async () => {
-    const v = (k) => $('#ne-' + k, md.el).value.trim();
+    const v = (k) => ($('#ne-' + k, md.el)?.value || '').trim();
     if (!v('subj') || !v('date') || !v('start')) return toast('A title, date and start time are needed');
     if (v('end') && v('end') <= v('start')) return toast('The end time is before the start');
     const invite = v('inv').split(/[,;\s]+/).filter((x) => /@/.test(x));
-    const fields = { staff: v('staff'), role: v('role'), topic: v('topic'), parking: v('park'), notes: v('notes') };
-    const ev = { id: 'apis-' + uid(), created: true, cal, kind: v('kind'), subject: v('subj'), date: v('date'), start: v('start'), end: v('end'), location: v('loc') || ($('#ne-teams', md.el).checked ? 'Microsoft Teams Meeting' : ''), teams: $('#ne-teams', md.el).checked, attendees: invite.map((e) => ({ name: e, email: e })), body: evBody(fields), outlook: { status: 'pending' } };
+    const zoom = $('#ne-zoom', md.el).checked ? v('zurl') : '';
+    if ($('#ne-zoom', md.el).checked && !/^https:\/\/\S+$/i.test(zoom)) { $('#ne-zurl', md.el).focus(); return toast('Paste the Zoom link, or untick “Add a Zoom meeting link”'); }
+    const staff = DB().settings.staff.filter((x) => chosen.has(x.email));
+    const fields = { zoom, staff: staff.map((x) => x.name).join(', '), role: v('role'), topic: v('topic'), parking: v('park'), notes: v('notes') };
+    const ev = { id: 'apis-' + uid(), created: true, cal, kind: v('kind'), subject: v('subj'), date: v('date'), start: v('start'), end: v('end'), location: v('loc') || (zoom ? 'Zoom' : ''), joinUrl: zoom, council: !!p.council, members: $('#ne-mem', md.el).checked, notes: fields.notes, attendees: [...staff.map(({ name, email }) => ({ name, email })), ...invite.map((e) => ({ name: e, email: e }))], body: evBody(fields), outlook: { status: 'pending' } };
     CB().added.push(ev);
     CB().cards[ev.id] = { include: true, kind: ev.kind, attendees: '', staff: fields.staff, role: fields.role, topic: fields.topic, parking: fields.parking || (ev.location ? CB().parking[placeKey(ev.location)] || '' : ''), logistics: { notes: fields.notes } };
     if (fields.parking && ev.location) CB().parking[placeKey(ev.location)] = fields.parking;
@@ -79,8 +114,8 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-pu
 
 /* ---------- agendas ---------- */
 const AGENDA_TEMPLATES = {
-  council: () => [['Welcome and roll', 5, DB().settings.myName], ['Remarks from the Attorney General', 10, `Attorney General ${DB().settings.agName}`], ['Guest speaker', 15, ''], ['Legacy project updates', 20, 'Council members'], ['Announcements and next steps', 5, DB().settings.myName], ['Adjourn', 0, '']],
-  event: () => [['Arrival and welcome', 10, ''], ['Remarks', 15, `Attorney General ${DB().settings.agName}`], ['Questions and answers', 15, ''], ['Photos', 5, '']],
+  council: () => [['Welcome and roll', 5, Aide.label], ['Remarks from the Attorney General', 10, `Attorney General ${AG_NAME}`], ['Guest speaker', 15, ''], ['Legacy project updates', 20, 'Council members'], ['Announcements and next steps', 5, Aide.label], ['Adjourn', 0, '']],
+  event: () => [['Arrival and welcome', 10, ''], ['Remarks', 15, `Attorney General ${AG_NAME}`], ['Questions and answers', 15, ''], ['Photos', 5, '']],
   blank: () => [['', 10, '']],
 };
 const AG = () => DB().agendas;
@@ -131,7 +166,7 @@ function openAgenda(ev, kind = 'event', opts = {}) {
   $('[data-save]', md.el).onclick = () => { keep(); md.close(); toast('Agenda saved'); render(); };
   $('[data-copy]', md.el).onclick = () => { keep(); copyText(agendaText(a), agendaHTML(a)); };
   $('[data-doc]', md.el).onclick = () => { keep(); download(`Agenda - ${safeName(a.title)}.doc`, wordDoc('Agenda', agendaHTML(a)), 'application/msword'); };
-  const mb = $('[data-mail]', md.el); if (mb) mb.onclick = async () => { keep(); const s = { subject: `Agenda: ${a.title}, ${fmtDate(a.date, { month: 'long', day: 'numeric' })}`, body: agendaText(a) + `\n\n${DB().settings.sacSignature}`, html: agendaHTML(a) }; await Mail.send({ ...opts.emailTo(), ...s }); };
+  const mb = $('[data-mail]', md.el); if (mb) mb.onclick = async () => { keep(); const s = { subject: `Agenda: ${a.title}, ${fmtDate(a.date, { month: 'long', day: 'numeric' })}`, body: agendaText(a), html: agendaHTML(a) }; await Mail.send({ ...opts.emailTo(), ...s }); };
 }
 
 /* ---------- refreshment approval report ----------
@@ -149,8 +184,8 @@ function rollFor(ev, kind) {
   if (ls.length === 1 && (ls[0].match(/,/g) || []).length > 1) ls = ls[0].split(','); // "A, B, C" on one line is a list of names
   return ls.map((l) => { const [name, ...rest] = l.replace(/^[-•*·]\s*/, '').split(','); return { name: name.trim(), org: rest.join(',').trim(), how: 'In person', came: true }; }).filter((p) => p.name && !/^about \d+/i.test(p.name));
 }
-function reportHTML(ev, a, rep, people) {
-  const s = DB().settings, inP = people.filter((p) => p.how !== 'Virtual'), virt = people.filter((p) => p.how === 'Virtual');
+function reportHTML(ev, a, rep, people, sign = false) { // sign: the Word file carries the name; an email gets it from Outlook
+  const inP = people.filter((p) => p.how !== 'Virtual'), virt = people.filter((p) => p.how === 'Virtual');
   const row = (k, v) => v ? `<tr><td style="padding:4px 14px 4px 0;color:#555;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:4px 0">${v}</td></tr>` : '';
   return `<div style="font:15px/1.45 -apple-system,'Segoe UI',Arial,sans-serif;color:#222;max-width:760px">
   <div style="background:#002147;color:#fff;padding:12px 16px;border-bottom:4px solid #e9d8a6;font-weight:600;font-size:17px">Refreshment approval request</div>
@@ -161,17 +196,17 @@ function reportHTML(ev, a, rep, people) {
   <div style="font-weight:600;color:#002147;margin-top:14px">Roll (${people.length})</div>
   <table style="border-collapse:collapse;width:100%;margin-top:4px"><tr><th style="text-align:left;padding:5px 8px;background:#002147;color:#fff;font-size:13px">Name</th><th style="text-align:left;padding:5px 8px;background:#002147;color:#fff;font-size:13px">School or organization</th><th style="text-align:left;padding:5px 8px;background:#002147;color:#fff;font-size:13px">Attended</th></tr>
   ${people.map((p, i) => `<tr style="background:${i % 2 ? '#ebf4f8' : '#fff'}"><td style="padding:5px 8px">${esc(p.name)}</td><td style="padding:5px 8px">${esc(p.org || '')}</td><td style="padding:5px 8px">${esc(p.how)}</td></tr>`).join('')}</table>
-  <p style="margin-top:14px">Thank you,<br>${esc(s.myName)}<br>Office of the Utah Attorney General</p></div>`;
+  <p style="margin-top:14px">Thank you,${sign ? `<br>${esc(Aide.signature).replace(/\n/g, '<br>')}` : ''}</p></div>`;
 }
 function reportText(ev, a, rep, people) {
   const inP = people.filter((p) => p.how !== 'Virtual').length, virt = people.length - inP;
-  return [`Hi ${firstName(rep.eaName) || 'there'},`, '', rep.ask, '', `Event: ${a?.title || ev.subject}`, `When: ${fmtLong(ev.date)}${ev.start ? ', ' + fmtTime(ev.start) : ''}`, ev.location ? `Where: ${ev.location}` : null, `Business purpose: ${rep.purpose}`, `Attendance: ${inP} in person${virt ? `, ${virt} virtual` : ''}`, `Refreshments: ${rep.what}`, rep.vendor ? `Vendor: ${rep.vendor}` : null, rep.amount ? `Amount: $${(+rep.amount).toFixed(2)}` : null, `Cardholder: ${rep.holder}`, '', a && !a.fresh ? agendaText(a) : 'No agenda was saved.', '', `Roll (${people.length})`, ...people.map((p) => `- ${p.name}${p.org ? ', ' + p.org : ''} (${p.how})`), '', 'Thank you,', DB().settings.myName].filter((x) => x !== false && x != null && !(typeof x === 'string' && /: (\$NaN)?$/.test(x))).join('\n');
+  return [`Hi ${firstName(rep.eaName) || 'there'},`, '', rep.ask, '', `Event: ${a?.title || ev.subject}`, `When: ${fmtLong(ev.date)}${ev.start ? ', ' + fmtTime(ev.start) : ''}`, ev.location ? `Where: ${ev.location}` : null, `Business purpose: ${rep.purpose}`, `Attendance: ${inP} in person${virt ? `, ${virt} virtual` : ''}`, `Refreshments: ${rep.what}`, rep.vendor ? `Vendor: ${rep.vendor}` : null, rep.amount ? `Amount: $${(+rep.amount).toFixed(2)}` : null, `Cardholder: ${rep.holder}`, '', a && !a.fresh ? agendaText(a) : 'No agenda was saved.', '', `Roll (${people.length})`, ...people.map((p) => `- ${p.name}${p.org ? ', ' + p.org : ''} (${p.how})`), '', 'Thank you,'].filter((x) => x !== false && x != null && !(typeof x === 'string' && /: (\$NaN)?$/.test(x))).join('\n');
 }
 function openReport(ev, kind = 'event') {
   const s = DB().settings, a = AG()[ev.id], store = (AG()[ev.id] = AG()[ev.id] || { title: ev.subject, date: ev.date, start: ev.start, end: ev.end, location: ev.location || '', purpose: '', items: [], fresh: true, sample: !!ev.sample });
   let people = rollFor(ev, kind);
   if (kind === 'council' && !people) return modal({ title: 'Take roll first', body: `<p>The refreshment report lists who attended, and there’s no roll for ${esc(fmtDate(ev.date, { month: 'long', day: 'numeric' }))} yet.</p>`, foot: `<button class="btn primary" data-go>Take roll</button>` }).el.querySelector('[data-go]').onclick = () => { $('.scrim')?.remove(); UI.rollMonth = ev.date.slice(0, 7); UI.rollYear = schoolYearStart(ev.date); go('teneral-roll'); };
-  const r = store.report = Object.assign({ eaName: s.eaName, eaEmail: s.eaEmail, holder: s.cardHolder || s.myName, what: kind === 'council' ? 'Snacks and drinks for the meeting' : 'Refreshments', vendor: '', amount: '', bought: ev.date, staff: '', ask: 'Could you please approve using the purchase card for refreshments at the event below? The roll and agenda are included.', purpose: kind === 'council' ? `Refreshments for the ${COUNCIL} monthly meeting with the Attorney General’s office.` : `Refreshments for ${ev.subject}.` }, store.report || {});
+  const r = store.report = Object.assign({ eaName: s.eaName, eaEmail: s.eaEmail, holder: s.cardHolder || Aide.name, what: kind === 'council' ? 'Snacks and drinks for the meeting' : 'Refreshments', vendor: '', amount: '', bought: ev.date, staff: '', ask: 'Could you please approve using the purchase card for refreshments at the event below? The roll and agenda are included.', purpose: kind === 'council' ? `Refreshments for the ${COUNCIL} monthly meeting with the Attorney General’s office.` : `Refreshments for ${ev.subject}.` }, store.report || {});
   const f = (id, l, v, t = 'text', h = '') => `<div class="field"><label for="rp-${id}">${l}</label><input id="rp-${id}" type="${t}" value="${esc(v ?? '')}">${h ? `<div class="hint">${h}</div>` : ''}</div>`;
   const md = modal({ title: 'Refreshment approval report', wide: true, body: `<div class="grid2"><div>
       <div class="grid2">${f('eaName', 'Executive assistant', r.eaName)}${f('eaEmail', 'Their email', r.eaEmail, 'email', 'Saved for next time.')}</div>
@@ -195,8 +230,8 @@ function openReport(ev, kind = 'event') {
     return kind === 'council' ? people : people.filter((p) => p.came !== false);
   };
   $('#rp-ag', md.el).onclick = () => { collect(); md.close(); openAgenda(ev, kind === 'council' ? 'council' : 'event'); };
-  $('[data-preview]', md.el).onclick = () => { const ppl = collect(); modal({ title: 'Preview', wide: true, body: dmail(s.myName, r.eaEmail || '(add their email)', `Refreshment approval: ${a?.title || ev.subject}, ${fmtDate(ev.date, { month: 'long', day: 'numeric' })}`, reportHTML(ev, AG()[ev.id], r, ppl)) }); };
-  $('[data-doc]', md.el).onclick = () => { const ppl = collect(); download(`Refreshment approval - ${safeName(ev.subject)}.doc`, wordDoc('Refreshment approval', reportHTML(ev, AG()[ev.id], r, ppl)), 'application/msword'); };
+  $('[data-preview]', md.el).onclick = () => { const ppl = collect(); modal({ title: 'Preview', wide: true, body: dmail(Aide.label, r.eaEmail || '(add their email)', `Refreshment approval: ${a?.title || ev.subject}, ${fmtDate(ev.date, { month: 'long', day: 'numeric' })}`, reportHTML(ev, AG()[ev.id], r, ppl)) }); };
+  $('[data-doc]', md.el).onclick = () => { const ppl = collect(); download(`Refreshment approval - ${safeName(ev.subject)}.doc`, wordDoc('Refreshment approval', reportHTML(ev, AG()[ev.id], r, ppl, true)), 'application/msword'); };
   $('[data-send]', md.el).onclick = async () => {
     const ppl = collect();
     if (!/@/.test(r.eaEmail)) return toast('Add the executive assistant’s email');

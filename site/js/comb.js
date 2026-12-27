@@ -169,7 +169,7 @@ function editCard(c) {
       <div class="field"><label for="ce-kind">Type</label><select id="ce-kind">${KINDS.map((k) => `<option ${k === c.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       ${e.imported || e.request || e.created ? `<div class="grid2"><div class="field"><label for="ce-subj">Title</label><input id="ce-subj" value="${esc(e.subject)}"></div><div class="field"><label for="ce-loc">Location</label><input id="ce-loc" value="${esc(e.location || '')}"></div></div>` : ''}
       ${ta('att', 'Attendees', c.attendees, 'Names, or one person per line as “Name, title”. Titles are remembered for next time.', 4)}
-      ${ta('staff', 'Staff', c.staff, 'Who from the office is going, e.g. Daniel Burton, Alexander Hill', 1)}
+      ${ta('staff', 'Staff', c.staff, 'Who from the office is going', 1)}
       ${ta('role', 'Role', c.role, 'The AG’s part. Start a line with “- ” for a bullet.', 4)}
       ${ta('topic', 'Topic', c.topic, '', 2)}
     </div><div>
@@ -206,7 +206,7 @@ async function openBrief() {
     s.combTo = $('#br-to', md.el).value; s.combCc = $('#br-cc', md.el).value;
     const to = s.combTo.split(/[;,]/).map((x) => x.trim()).filter(Boolean), cc = s.combCc.split(/[;,]/).map((x) => x.trim()).filter(Boolean);
     if (!to.length) return toast('Add at least one recipient');
-    if (Graph.connected) await Mail.send({ to, cc, subject, html: briefHTML(cards), body: briefText(cards) });
+    if (Graph.connected) await Mail.send({ to, cc, subject, html: briefHTML(cards), body: briefText(cards), plain: true });
     else { await copyText(briefText(cards), briefHTML(cards)); window.open(Mail.composeUrl({ to, cc, subject, body: '' }), '_blank', 'noopener'); }
     CB().sent.push({ week: mon, date: today(), to: to.join(', ') }); Store.save(); md.close(); render();
   };
@@ -281,8 +281,8 @@ CBP.requests = async (el) => {
   const find = (id) => CB().requests.find((x) => x.id === id);
   $$('[data-rv]', el).forEach((b) => b.onclick = () => { const r = find(b.dataset.rv); modal({ title: r.data.eventName, wide: true, body: REQ_FIELDS.filter((f) => f.id).map((f) => `<div class="field"><div class="flabel">${esc(f.label)}</div><div style="white-space:pre-wrap">${esc(f.type === 'date' ? fmtLong(r.data[f.id]) : f.type === 'time' ? fmtTime(r.data[f.id]) : r.data[f.id] || '—')}</div></div>`).join('') }); });
   $$('[data-acc]', el).forEach((b) => b.onclick = () => { acceptRequest(find(b.dataset.acc)); });
-  $$('[data-rep]', el).forEach((b) => b.onclick = () => { const r = find(b.dataset.rep), d = r.data; Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${DB().settings.agName.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${DB().settings.agName} to ${d.eventName} on ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}. \n\n${DB().settings.myName}\nOffice of the Utah Attorney General` }); });
-  $$('[data-dec]', el).forEach((b) => b.onclick = async () => { const r = find(b.dataset.dec), d = r.data; if (!(await confirmBox('Mark this request declined and open a polite reply?', 'Decline'))) return; r.status = 'declined'; Store.save(); Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${DB().settings.agName.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${DB().settings.agName} to ${d.eventName}. Unfortunately, his schedule won't allow him to attend this time. We appreciate your thinking of him and hope you'll keep us in mind for future events.\n\nBest regards,\n${DB().settings.myName}\nOffice of the Utah Attorney General` }); render(); });
+  $$('[data-rep]', el).forEach((b) => b.onclick = () => { const r = find(b.dataset.rep), d = r.data; Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${AG_NAME.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${AG_NAME} to ${d.eventName} on ${fmtDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })}. \n` }); });
+  $$('[data-dec]', el).forEach((b) => b.onclick = async () => { const r = find(b.dataset.dec), d = r.data; if (!(await confirmBox('Mark this request declined and open a polite reply?', 'Decline'))) return; r.status = 'declined'; Store.save(); Mail.send({ to: [d.reqEmail], subject: `RE: Request for Attorney General ${AG_NAME.split(' ').at(-1)}: ${d.eventName}`, body: `Dear ${firstName(d.reqName)},\n\nThank you for inviting Attorney General ${AG_NAME} to ${d.eventName}. Unfortunately, his schedule won't allow him to attend this time. We appreciate your thinking of him and hope you'll keep us in mind for future events.\n\nBest regards,` }); render(); });
 };
 function acceptRequest(r) {
   const d = r.data, id = 'req-' + r.id;
@@ -312,12 +312,12 @@ CBP.parking = (el) => {
 DEMOS.comb = {
   title: 'Comb',
   steps: () => {
-    const demo = { ev: { id: 'demo', date: addDays(weekStart(today()), 7), start: '11:30', end: '13:00', subject: 'Ogden Rotary Club luncheon', location: 'Eccles Conference Center, Ogden' }, include: true, kind: 'Event', edited: true, attendees: 'Dana Whitlock (sample), President, Ogden Rotary Club\nAbout 80 club members', staff: 'Alexander Hill', role: '15-minute remarks, then Q&A:\n- Scams targeting seniors\n- One tip they can use today', topic: 'Protecting seniors from scams', parking: 'Reserved spot by the north doors; give the AG’s name at the gate', logistics: { arrive: '11:20', leave: '10:30', drive: '50 min from House (38.8 mi)', contact: 'Marcus Feld (sample), (801) 555-0100' } };
+    const demo = { ev: { id: 'demo', date: addDays(weekStart(today()), 7), start: '11:30', end: '13:00', subject: 'Ogden Rotary Club luncheon', location: 'Eccles Conference Center, Ogden' }, include: true, kind: 'Event', edited: true, attendees: 'Dana Whitlock (sample), President, Ogden Rotary Club\nAbout 80 club members', staff: Aide.label, role: '15-minute remarks, then Q&A:\n- Scams targeting seniors\n- One tip they can use today', topic: 'Protecting seniors from scams', parking: 'Reserved spot by the north doors; give the AG’s name at the gate', logistics: { arrive: '11:20', leave: '10:30', drive: '50 min from House (38.8 mi)', contact: 'Marcus Feld (sample), (801) 555-0100' } };
     return [
       ['Cards in the brief’s format', 'Apis + Outlook calendar', `<p>Every event on the AG's calendar becomes a card with the same parts as the weekly brief: type, time, location, attendees, staff, role and topic. Lines like “Staff:” or “Role:” in the invite fill in automatically.</p>${cardHTML(demo, false)}`],
       ['Parking is never a guess', 'You', `<p>Every in-person card shows parking in its own bar, and flags it in red until you add it. Once you write parking for a place, it fills in the next time the AG goes there.</p>`],
       ['Import last week’s brief', 'You', `<p><b>Import a brief</b> reads the Word brief (or pasted text) and turns each entry into a card, so you can start from what the scheduler already sent.</p>`],
-      ['Make events here; they go to Outlook', 'You → Outlook', `<p><b>New event</b> takes the title, time, place, invitees, staff, role, topic and parking, then puts it on the AG’s calendar (or yours) in Outlook, with a Teams link if you want one. Until Microsoft 365 is connected, it opens in Outlook ready to save. The card is in Comb right away.</p>`],
+      ['Make events here; they go to Outlook', 'You → Outlook', `<p><b>New event</b> takes the title, time, place, staff and invitees, role, topic and parking, then puts it on the AG’s calendar (or yours) in Outlook, with a Zoom link if you add one. Until Microsoft 365 is connected, it opens in Outlook ready to save. The card is in Comb right away.</p>`],
       ['Requests from the public site', 'Requester → Apis', `<p>Groups fill out the request form on the public website. Its questions match the card, so <b>Add to Comb</b> makes a finished card (role, topic, attendees, parking, day-of contact) and sends the event to the AG’s calendar.</p>`],
       ['Agenda before, report after', 'You', `<p><b>Agenda</b> on any card builds a timed agenda from a template. After the event, <b>Refreshment report</b> sends the executive assistant the roll and the agenda to approve using the purchase card for refreshments.</p>`],
       ['Send the brief', 'Apis + Outlook', `<p><b>Weekly brief</b> lays out every included card exactly like the Word brief, by day. Send it from Outlook, copy it, or download it as a Word file.</p>`],

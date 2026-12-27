@@ -29,24 +29,25 @@ for IT or leadership in **Appendix D**.
 
 ## 1. Connect Apis to Deseret Docket
 
-Apis has no usernames or passwords of its own. A Deseret Docket admin gives someone the role **Admin with Apis**, and an
-Apis tab appears to the left of Updates. Docket checks that role on every request and passes it along to Apis with a
-shared key.
+Apis has no usernames or passwords of its own. It opens for one person, the aide-de-camp: whoever has **Executive →
+Aide-de-camp** as their section in Deseret Docket. Docket checks that on every request and passes the person's name and work
+email along to Apis with a shared key. Apis uses them on its forms and emails, so nothing has to change here when the aide does.
 
 1. Make one long random string (40 or more characters). For example: `openssl rand -hex 32`.
 2. In the **Apis** project, add it as a secret named `DOCKET_KEY`.
 3. In the **Deseret Docket** project, add the same string as a secret named `APIS_KEY`.
 4. Redeploy both.
-5. In Deseret Docket: **Admin → Accounts → Edit → Role → Admin with Apis**, for each person who should have it. It is off
-   for everyone until an admin picks it.
+5. In Deseret Docket: **Admin → Accounts → Edit → Section → Aide-de-camp**. Only an admin can set it, and giving it to someone
+   takes it off whoever had it.
 
 From then on, Apis's own address sends people to Deseret Docket. Only the three public forms still open there.
 
 If the office changes Docket's address, add it to Apis as `DOCKET_URL`. If Apis moves, add its new address to Docket as
-`APIS_ORIGIN`.
+`APIS_ORIGIN`. Apis reads the aide-de-camp's name and work email from Docket's `/apis/aide`, which is open to anyone because the
+public forms print the same two things.
 
-**Done when:** someone with the role opens the tab and sees Apis; an admin without the role has no tab, and going to
-`/apis/` tells them it isn't turned on; and opening Apis's own address in a private window goes to Docket's sign-in page.
+**Done when:** the aide-de-camp opens the tab and sees Apis; an admin who isn't the aide has no tab, and going to
+`/apis/` tells them who it's for; and opening Apis's own address in a private window goes to Docket's sign-in page.
 
 ---
 
@@ -59,8 +60,8 @@ If the office changes Docket's address, add it to Apis as `DOCKET_URL`. If Apis 
 3. Redeploy.
 
 What moves into the database: the roster, roll, legacy projects, briefing cards, agendas, parking notes, the vehicle and
-every setting. The first person to open Apis after this uploads what was saved in their browser; after that, everyone
-with the role sees the same copy. If two people change something at once, the second is shown the newer copy instead of
+every setting. The first person to open Apis after this uploads what was saved in their browser; after that, the
+next aide sees the same copy. If two people change something at once, the second is shown the newer copy instead of
 erasing it.
 
 **Done when:** **Apiary → Your data** says everything is saved in the office's database, a change made on one computer
@@ -95,7 +96,8 @@ One registration covers email and calendars. Nothing Microsoft-related runs in t
    (Exchange's newer **RBAC for Applications** does the same job, and can also give read-only access to the Attorney
    General's calendar without any access to that mailbox's email. Prefer it if you can; see Appendix D.)
 
-6. Add the four Microsoft settings and `MS_AG_MAILBOX` (Appendix A), then redeploy.
+6. Add the three Microsoft settings and `MS_AG_MAILBOX` (Appendix A), then redeploy. Email is sent from the signed-in
+   aide-de-camp's own mailbox. When a new aide starts, swap the member of the **Apis Mailboxes** group.
 
 **Done when:** the first command says *Granted* and the second *Denied*, the masthead in Apis says **Microsoft 365
 connected**, **Comb** shows this week's real events, and a test email sent from Apis is in the coordinator's Sent Items.
@@ -120,11 +122,11 @@ Log** workbook. It writes under the last used row of the month's sheet and chang
    { "roles": ["write"], "grantedToIdentities": [{ "application": { "id": "<client ID>", "displayName": "Apis" } }] }
    ```
 
-3. Find the workbook's IDs. In Graph Explorer:
-   `GET /sites/{hostname}:/sites/{site-path}:/drive/root:/{path to workbook}`. The answer's `id` is the item ID and
-   `parentReference.driveId` is the drive ID. Add them as `MS_MILEAGE_ITEM_ID` and `MS_MILEAGE_DRIVE_ID`.
+3. In Apis, the aide-de-camp pastes the workbook's Share link in **Apiary → Settings → Swarm**, the same way as the shared
+   workbooks in Deseret Docket. Nothing else to look up.
 
-The IDs change when a new year's workbook is made, so update both settings each January.
+The link changes when a new year's workbook is made, so the aide pastes the new one each January. (If share links are blocked for
+apps, set `MS_MILEAGE_DRIVE_ID` and `MS_MILEAGE_ITEM_ID` instead and leave the link empty.)
 
 **Done when:** **Swarm → Add trips** adds a test row to the right month, in the right columns.
 
@@ -199,9 +201,9 @@ On Cloudflare: **Workers & Pages → apis → Settings → Variables and Secrets
 | `MS_TENANT_ID` | 3 | The office's Entra tenant ID |
 | `MS_CLIENT_ID` | 3 | The Apis app's client ID |
 | `MS_CLIENT_SECRET` | 3 | The app's client secret (replace it before it expires) |
-| `MS_MAILBOX` | 3 | The coordinator's mailbox. Change it when the aide-de-camp changes. |
+| `MS_MAILBOX` | — | Leave it out. Only to send from a different mailbox than the aide-de-camp's own. |
 | `MS_AG_MAILBOX` | 3 | The Attorney General's mailbox, for the calendar |
-| `MS_MILEAGE_DRIVE_ID`, `MS_MILEAGE_ITEM_ID` | 4 | Where the mileage workbook is |
+| `MS_MILEAGE_DRIVE_ID`, `MS_MILEAGE_ITEM_ID` | — | Only if the workbook's Share link can't be used (job 4) |
 | `GOOGLE_MAPS_KEY` | 5 | Optional: driving miles |
 | `APPLY_OPENS`, `APPLY_CLOSES` | 6 | The application window, as `YYYY-MM-DD` |
 | `PUBLIC_URL` | 6 | The address the public forms are at, ending in `/` |
@@ -209,7 +211,7 @@ On Cloudflare: **Workers & Pages → apis → Settings → Variables and Secrets
 
 ## Appendix B. Checklist to confirm everything works
 
-1. Open Apis from the Deseret Docket tab with the role; check that another admin can't (job 1).
+1. Open Apis from the Deseret Docket tab as the aide-de-camp; check that an admin who isn't the aide can't (job 1).
 2. Turn **Sample data** off. Add a test member, then see them from a second computer (job 2).
 3. Send one of each public form from a phone, off the office network (jobs 2 and 6).
 4. In Teneral, press **Check Outlook**. A test email with "legacy project" in the subject appears (job 3).
@@ -224,7 +226,7 @@ On Cloudflare: **Workers & Pages → apis → Settings → Variables and Secrets
 - Once the database is connected, nothing is left in the browser. Before that, data sits unencrypted in one browser, so
   the aide should export a backup, let it upload, and then delete the exported file.
 - Apis also shows the Attorney General's schedule. Treat access to it like access to that calendar.
-- Every private request is checked twice: Docket checks the role, and Apis checks the shared key. If the key leaks,
+- Every private request is checked twice: Docket checks the position, and Apis checks the shared key. If the key leaks,
   replace it in both projects; the old one stops working at once.
 - Inside Docket, Apis runs on Docket's own address. Review changes to the Apis code with the same care as Docket's.
 - The public forms only accept what they ask for, check file types and sizes, and can't read anything back.
@@ -237,10 +239,10 @@ On Cloudflare: **Workers & Pages → apis → Settings → Variables and Secrets
 
 | # | Decision | Who |
 | --- | --- | --- |
-| 1 | Who gets the Admin with Apis role | Leadership |
+| 1 | Who the aide-de-camp is, and which admins may set it | Leadership |
 | 2 | Whether the app may write to the Attorney General's calendar, or only read it | Leadership and IT |
 | 3 | How long to keep applications, permission forms and past members' records | Records officer |
 | 4 | Whether the public forms live on the office website or at Apis's address | Web team |
-| 5 | Whether the council coordinator should be able to use Teneral without being a Docket admin. Today the role is for admins only; changing that needs a small code change. | Leadership |
+| 5 | Whether anyone besides the aide-de-camp should ever open Apis. Today it's one person; changing that needs a small code change. | Leadership |
 | 6 | Whether reminders should go out by themselves. That needs a small scheduled job, which isn't built. | The aide-de-camp and IT |
 | 7 | Client secret or certificate, and who replaces it before it expires | IT |

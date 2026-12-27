@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Parent permission form">
+<meta property="og:title" content="Parent permission form, 2027–2028">
 <meta property="og:description" content="Sign the parent permission form for the Utah Attorney General’s Student Advisory Council.">
 <meta property="og:url" content="https://apis-ag.pages.dev/permission.html">
 <meta property="og:image" content="https://apis-ag.pages.dev/brand/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<title>Parent Permission Form · Student Advisory Council</title>
+<title>Parent Permission Form, 2027–2028 · Student Advisory Council</title>
 <link rel="icon" type="image/svg+xml" href="brand/apis-icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=Dancing+Script:wght@500&display=swap" rel="stylesheet">
@@ -34,7 +34,7 @@
 <body>
 <header class="mast gut" style="padding-bottom:18px"><div class="wrap form"><div class="brand" style="gap:14px"><span id="mk"></span><span><h1 style="font-size:28px">Parent Permission Form</h1><span class="sub">Utah Attorney General’s Student Advisory Council · <span id="yr"></span></span></span></div></div></header>
 <main class="gut"><div class="form">
-  <div class="card" id="intro"><p style="margin:0">Please fill this out and sign it below. It takes about a minute, works on a phone, and gives you the signed official form as a PDF. Prefer paper? <a href="forms/parent-permission-2026.pdf" target="_blank" rel="noopener">Print the blank form</a>, sign it and email it to <a id="mailto1" href="#"></a>.</p></div>
+  <div class="card" id="intro"><p style="margin:0">Please fill this out and sign it below. It takes about a minute, works on a phone, and gives you the signed official form as a PDF. Prefer paper? <button type="button" class="linkbtn" id="blank">Print the blank form</button>, sign it and email it to <span id="mailto1"></span>.</p></div>
   <form id="f" novalidate>
     <div class="card">
       <h2 class="sec">Parent Permission</h2>
@@ -72,9 +72,10 @@
 {
   const q = new URLSearchParams(location.search);
   if (q.has('embed')) document.body.classList.add('embed');
-  document.getElementById('mk').innerHTML = markTile('teneral', 50);
-  document.getElementById('yr').textContent = PERMISSION_FORM.year;
-  const to = PERMISSION_FORM.email, m1 = document.getElementById('mailto1'); m1.textContent = to; m1.href = 'mailto:' + to;
+  document.getElementById('mk').innerHTML = agSeal(64);
+  document.getElementById('yr').textContent = COHORT.label;
+  const m1 = document.getElementById('mailto1'); m1.innerHTML = mailLink(); const who = Aide.load().then(() => { m1.innerHTML = mailLink(); });
+  document.getElementById('blank').onclick = async () => { await who; PermissionPDF.openBlank(); };
   for (const k of ['child', 'parent', 'email']) if (q.get(k)) document.getElementById(k).value = q.get(k);
   const s1 = SigPad(document.getElementById('sig1'), { label: 'Parent signature' });
   const s2host = document.getElementById('sig2'); let s2 = null;
@@ -95,7 +96,7 @@
     if (!same && (!s2 || s2.empty())) err('sig2', 'Please sign here, or tick “Use the same signature”.');
     if (!document.getElementById('esign').checked) err('esign', 'Please tick this box to sign electronically.');
     if (bad) { (document.getElementById(bad) || f.querySelector(`[data-err=${bad}]`)).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    const st = document.getElementById('st'); st.textContent = 'Preparing your signed form…';
+    const st = document.getElementById('st'); st.textContent = 'Preparing your signed form…'; await who; const to = Aide.email;
     const rec = Object.assign({ id: 'sl-' + uid(), date: today(), signedAt: new Date().toISOString(), sig1: s1.png(), sig2: same ? null : s2.png() }, data);
     let pdf;
     try { pdf = await PermissionPDF.build(rec); } catch (x) { st.textContent = ''; alert('Sorry, the signed form couldn’t be made in this browser (' + x.message + '). Please print the blank form and sign it by hand.'); return; }
@@ -111,7 +112,7 @@
     document.getElementById('intro').remove();
     f.outerHTML = `<div class="card done"><h2 class="serif" style="font-size:28px">Thank you, ${esc(data.parent.split(' ')[0])}.</h2>
       ${sent ? `<p>We received the signed form for <b>${esc(data.child)}</b>. A copy is downloading for your records.</p><p><a class="btn" href="${url}" download="${esc(fname)}">Download my copy</a></p>`
-      : `<p>Your signed form for <b>${esc(data.child)}</b> is ready. One last step:</p><ol><li><a href="${url}" download="${esc(fname)}">Download the signed form</a> (it may already be in your downloads).</li><li><a href="${mail}">Email it to ${esc(to)}</a> and attach the PDF.</li></ol><p><a class="btn primary" href="${url}" download="${esc(fname)}">Download signed form</a> <a class="btn" href="${mail}">Open an email</a></p>`}</div>`;
+      : `<p>Your signed form for <b>${esc(data.child)}</b> is ready. One last step:</p><ol><li><a href="${url}" download="${esc(fname)}">Download the signed form</a> (it may already be in your downloads).</li><li><a href="${mail}">Email it to ${esc(to || 'the Office of the Utah Attorney General')}</a> and attach the PDF.</li></ol><p><a class="btn primary" href="${url}" download="${esc(fname)}">Download signed form</a> <a class="btn" href="${mail}">Open an email</a></p>`}</div>`;
     scrollTo(0, 0);
   });
 }

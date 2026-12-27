@@ -1,32 +1,40 @@
 /* The Student Advisory Council parent permission form, signed online.
    Used by permission.html (parents) and Teneral (to rebuild a signed PDF).
-   The signed PDF is the official form (forms/parent-permission-2026.pdf) with the names, signatures and the photo
-   choice stamped onto it. Each year: replace that PDF, update PERMISSION_FORM below, and check the positions. */
+   The signed PDF is the official form (forms/parent-permission-2027.pdf) with the names, signatures, the photo
+   choice and the aide-de-camp's email stamped onto it. Each year: change COHORT in core.js, replace that PDF, update pdf below,
+   and check the positions. The PDF leaves out the "Please email this signed form to" line, because the site adds it. */
 'use strict';
 const PERMISSION_FORM = {
-  year: 2026,
-  pdf: 'forms/parent-permission-2026.pdf',
-  email: 'abhill@agutah.gov', // where parents send the signed form (printed on the form itself)
-  // Where things go on the PDF, in points from the bottom-left of the page (612 × 792). Measured from the 2026 form.
+  pdf: 'forms/parent-permission-2027.pdf',
+  // Where things go on the PDF, in points from the bottom-left of the page (612 × 792). Measured from the 2026 form; the 2027 one has the same layout.
   at: {
     child: { x: 124, y: 531 }, parent: { x: 339, y: 531 },
     sig1: { x: 150, y: 422, w: 230, h: 32 }, date1: { x: 400, y: 427 },
     photoYes: { x: 84, y: 271.5 }, photoNo: { x: 84, y: 259.5 },
     sig2: { x: 158, y: 220, w: 230, h: 30 }, date2: { x: 400, y: 225 },
-    stamp: { x: 54, y: 150 },
+    send: { x: 54, y: 179 }, stamp: { x: 54, y: 150 },
   },
 };
 function loadScript(src) {
   return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`) && window.PDFLib) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('could not load ' + src)); document.head.appendChild(s); });
 }
 const PermissionPDF = {
-  async build(x) {
+  async open() { // the official form, with where to send it
     if (!window.PDFLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
     const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
     const bytes = await fetch(new URL(PERMISSION_FORM.pdf, document.baseURI)).then((r) => { if (!r.ok) throw new Error('the blank form is missing'); return r.arrayBuffer(); });
-    const doc = await PDFDocument.load(bytes);
-    const page = doc.getPages()[0];
-    const font = await doc.embedFont(StandardFonts.TimesRoman);
+    const doc = await PDFDocument.load(bytes), page = doc.getPages()[0], font = await doc.embedFont(StandardFonts.TimesRoman), at = PERMISSION_FORM.at.send;
+    page.drawText(Aide.email ? `Please email this signed form to ${Aide.email.replace(/[^\x20-\x7E]/g, '')}.` : 'Please return this signed form to the Office of the Utah Attorney General.', { x: at.x, y: at.y, size: 11, font, color: rgb(0, 0, 0) });
+    return { doc, page, font, rgb };
+  },
+  async openBlank() { // the blank form, to print and sign by hand
+    const w = window.open('', '_blank');
+    let url = PERMISSION_FORM.pdf;
+    try { const { doc } = await this.open(); url = URL.createObjectURL(new Blob([await doc.save()], { type: 'application/pdf' })); } catch { /* the form without the email line */ }
+    if (w) w.location = new URL(url, document.baseURI); else location.href = url;
+  },
+  async build(x) {
+    const { doc, page, font, rgb } = await this.open();
     const ink = rgb(0.05, 0.11, 0.33), A = PERMISSION_FORM.at;
     const clean = (t) => String(t || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
     const fit = (t, max, size = 12) => { let s = size; while (s > 7 && font.widthOfTextAtSize(t, s) > max) s -= 0.5; return s; };

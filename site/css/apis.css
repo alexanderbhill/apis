@@ -316,7 +316,7 @@ table.t tr.tot td{background:var(--surface-2)!important;border-top:2px solid var
 h2 .ic.h{width:.95em;height:.95em;color:var(--steel);margin-right:.45em;vertical-align:-.1em}
 .subtabs button .ic{opacity:.8}
 .mast{padding-top:12px}
-.brand h1{font-size:32px;font-weight:500}
+
 nav.tabs{margin-top:10px}
 .conn .back{display:inline-flex;align-items:center;gap:7px;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:5px 11px}
 .conn .back:hover{background:rgba(255,255,255,.1)}
@@ -328,7 +328,6 @@ main{padding-top:22px}
 .phead .ptx{flex:1}
 .phead .tools{flex:none}
 .card>h2,.card .spread h2{font-size:20px}
-.stars{color:#b8963e;white-space:nowrap}.stars .ic{fill:currentColor;width:14px;height:14px}
 /* tiles: an icon, a number and what it counts */
 .statrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:22px}
 .statrow .stat{display:flex;gap:12px;align-items:center;padding:14px;background:var(--blue-bg);border-color:transparent}
@@ -358,3 +357,32 @@ main{padding-top:22px}
 @media(max-width:1100px){.statrow{grid-template-columns:repeat(3,minmax(0,1fr))}.ovgrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.statrow{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.statrow .stat{padding:10px;gap:9px}.statrow .stat>.ic{width:32px;height:32px;padding:6px}.phead{flex-wrap:wrap}.phead .tools{margin-left:0}.cty{grid-template-columns:minmax(0,1fr)}.subtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.subtabs button{flex:none}}
 .grid4>.stat{background:var(--blue-bg);border-color:transparent}.grid4>.stat b{font:700 26px/1.15 var(--sans)}.grid4>.stat.warn{background:var(--red-bg)}
+
+/* the brand line, set exactly like Deseret Docket's */
+.mast-top{align-items:flex-start}
+#logo{display:flex;flex:none}
+#logo svg{width:40px;height:40px;background:var(--goldc);border-radius:50%;padding:2px}
+.brand h1{font-size:34px;font-weight:500;line-height:1.1;letter-spacing:-.01em}
+@media(max-width:900px){#logo+h1{font-size:27px}}
+@media(max-width:640px){.mast-top{align-items:center;gap:8px}#logo+h1{font-size:23px}#logo svg{width:34px;height:34px}}
+.agseal{display:block;flex:none}
+/* sortable headings, as on Deseret Docket's Bills table */
+table.t th button.sort{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;white-space:nowrap}
+table.t th.sorted{color:var(--goldc)}
+table.t th button.sort:focus-visible{outline-color:#fff}
+/* text editor */
+.rte{border:1px solid var(--field);border-radius:8px;background:#fff;overflow:hidden}
+.rtebar,.rtetok,.rtelink{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:7px 9px;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.rtetok{border-bottom:0;border-top:1px solid var(--line)}
+.rtelink[hidden]{display:none}.rtelink input{flex:1 1 180px;width:auto;min-height:36px}
+.rtebody{padding:12px 16px;outline:none;max-height:52vh;overflow:auto}
+.rtebody:focus{box-shadow:inset 0 0 0 2px var(--link)}
+.rtebody p{margin:0 0 10px}.rtebody li{margin:4px 0}
+.dmail-body p{margin:0 0 10px}
+/* checklist rows, the staff list and the link to send a parent */
+.clrow{display:flex;gap:6px;align-items:center;margin:6px 0}.clrow input{flex:1;min-height:38px}
+.staffadd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px}
+.linkbox{display:flex;gap:8px;flex-wrap:wrap}.linkbox input{flex:1 1 260px;width:auto;background:var(--surface-2)}
+@media(max-width:600px){.staffadd{grid-template-columns:minmax(0,1fr)}.clrow{flex-wrap:wrap}.clrow input{flex:1 1 100%}}
+@media print{.linkbox{display:none}}
+@media(max-width:640px){.phead .ptx{flex:1 1 70%}.card .btn{white-space:normal}}

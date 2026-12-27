@@ -13,8 +13,9 @@ const Graph = {
   async init() {
     try {
       const r = await fetch('api/status', { headers: { accept: 'application/json' } });
-      if (r.ok) { this.info = await r.json(); this.connected = !!(this.info && this.info.graph); }
+      if (r.ok) { this.info = await r.json(); this.connected = !!(this.info && this.info.graph); Aide.set(this.info.aide); }
     } catch { this.connected = false; }
+    if (!Aide.name && !Aide.email) await Aide.load();
   },
   async api(path, opts = {}) {
     const r = await fetch('api/graph/' + path, { method: opts.body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
@@ -25,7 +26,7 @@ const Graph = {
   /* Calendar events between two dates. which: 'ag' (the AG's calendar shared with you) or 'mine'. */
   async events(which, from, to) {
     if (this.connected) {
-      const cal = which === 'ag' ? DB().settings.agCalendar : '';
+      const cal = which === 'ag' ? AG_NAME : '';
       const j = await this.api(`calendar?from=${from}&to=${to}&calendar=${encodeURIComponent(cal)}`);
       return j.events || [];
     }
@@ -38,7 +39,7 @@ const Graph = {
     if (this.connected) { const j = await this.api(`mail?q=${encodeURIComponent(query)}&since=${since || ''}`); return j.messages || []; }
     return DB().sampleMode ? DB().sample.inbox || [] : [];
   },
-  /* Put an event made in Apis onto a calendar in Outlook: the AG's ('ag') or yours ('mine'), with a Teams link if asked. */
+  /* Put an event made in Apis onto a calendar in Outlook: the AG's ('ag') or yours ('mine'). */
   async createEvent(ev) {
     if (!this.connected) return { ok: false, demo: true };
     try { const j = await this.api('events', { body: ev }); return { ok: true, id: j.id, webLink: j.webLink }; } catch (e) { return { ok: false, error: e.message }; }
@@ -47,8 +48,8 @@ const Graph = {
     try { await this.api('send', { body: msg }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   },
   /* Add rows to a table or sheet in a shared Excel workbook (the mileage log). */
-  async excelAppend(workbook, sheet, rows) {
+  async excelAppend(url, sheet, rows) {
     if (!this.connected) return { ok: false, demo: true };
-    try { await this.api('excel/append', { body: { workbook, sheet, rows } }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+    try { await this.api('excel/append', { body: { url, sheet, rows } }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   },
 };

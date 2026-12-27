@@ -1,5 +1,5 @@
-/* Swarm: the AG vehicle (its details, service, and how to fuel, maintain and handle emergencies) and the weekly
-   mileage log built from the AG's calendar. */
+/* Swarm: the AG vehicle (its details, what's due, and how to fuel, maintain and handle emergencies) and the weekly mileage log
+   built from the AG's calendar, written to the shared workbook on SharePoint. */
 'use strict';
 const SW = () => DB().swarm;
 const HOME = 'House (Cottonwood Heights)', CAPITOL = 'Utah State Capitol', AIRPORT = 'Salt Lake City International Airport';
@@ -96,9 +96,9 @@ SWP.mileage = async (el) => {
   const cols = DB().settings.mileageColumns.split(',').map((c) => c.trim());
   const sheets = [...new Set(toLog.map((l) => sheetFor(l.date)))];
   el.innerHTML = `<div class="filters">${weekNav(mon, { nextOff: sun >= today(), todayBtn: false })}
-     <span style="flex:1"></span><button class="btn primary" id="sw-add" ${toLog.length && !unknown ? '' : 'disabled'}>Add ${plural(toLog.length, 'trip')} to ${esc(sheets.join(' and ') || 'the log')}</button><button class="btn" id="sw-copy" ${toLog.length ? '' : 'disabled'}>Copy rows for Excel</button><button class="btn" id="sw-csv">CSV</button></div>
+     <span style="flex:1"></span><button class="btn primary" id="sw-add" ${toLog.length && !unknown ? '' : 'disabled'}>Add ${plural(toLog.length, 'trip')} to ${esc(sheets.join(' and ') || 'the log')}</button><button class="btn" id="sw-copy" ${toLog.length ? '' : 'disabled'}>Copy rows for Excel</button><button class="btn" id="sw-csv">CSV</button>${SHARE_LINK.test(DB().settings.mileageUrl) ? `<a class="btn" href="${esc(DB().settings.mileageUrl)}" target="_blank" rel="noopener">${ui('external')}Open in Excel</a>` : `<a class="btn" href="#apiary-settings">${ui('external')}Add the SharePoint link</a>`}</div>
     <div class="grid4" style="margin-bottom:18px"><div class="stat"><b>${total.toFixed(1)}</b><span>miles this week</span></div><div class="stat"><b>${counted.length}</b><span>legs counted${logged ? ` · ${logged} already in the log` : ''}</span></div><div class="stat"><b>${legs.length - counted.length}</b><span>legs left out by rule</span></div><div class="stat ${unknown ? 'warn' : ''}"><b>${unknown}</b><span>need miles from you</span></div></div>
-    <details class="card tight"><summary><b>The rules Swarm follows</b></summary><ul class="small"><li>Update the log <b>once a week</b>. On Monday and Tuesday this page opens on last week.</li><li>Uses the <b>${esc(DB().settings.agCalendar)}</b> calendar in your Outlook, not your personal calendar.</li><li>If nothing comes before an event that day, the trip starts at the AG’s house in Cottonwood Heights, written as “${esc(DB().settings.homeLabel)}”.</li><li>Goes event to event in time order, then back to the house: there and back both count.</li><li>Never counts House ↔ Capitol or House ↔ airport.</li><li>Leaves out Teams, Zoom and phone meetings. Untick any event the AG didn’t drive to.</li><li>${Maps.on ? 'Miles come from Google Maps driving distance.' : 'Miles are estimates until Google Maps is connected (see Places &amp; maps).'} Type over any number and Swarm remembers it for that pair of places.</li><li>Rows go on the sheet for the month of each trip (${esc(DB().settings.mileageSheetPattern)}), so a week that spans two months lands on both.</li></ul></details>
+    <details class="card tight"><summary><b>The rules Swarm follows</b></summary><ul class="small"><li>Update the log <b>once a week</b>. On Monday and Tuesday this page opens on last week.</li><li>Uses the <b>${esc(AG_NAME)}</b> calendar in your Outlook, not your personal calendar.</li><li>If nothing comes before an event that day, the trip starts at the AG’s house in Cottonwood Heights, written as “${esc(DB().settings.homeLabel)}”.</li><li>Goes event to event in time order, then back to the house: there and back both count.</li><li>Never counts House ↔ Capitol or House ↔ airport.</li><li>Leaves out Teams, Zoom and phone meetings. Untick any event the AG didn’t drive to.</li><li>${Maps.on ? 'Miles come from Google Maps driving distance.' : 'Miles are estimates until Google Maps is connected (see Places &amp; maps).'} Type over any number and Swarm remembers it for that pair of places.</li><li>Rows go on the sheet for the month of each trip (${esc(DB().settings.mileageSheetPattern)}), so a week that spans two months lands on both.</li></ul></details>
     ${legs.length ? Object.entries(legs.reduce((a, l) => ((a[l.date] = a[l.date] || []).push(l), a), {})).map(([d, ls]) => { const stops = [ls[0].from, ...ls.map((l) => l.to)]; return `<div class="card tight"><div class="spread"><h3>${esc(fmtLong(d))}</h3><a class="btn sm" href="${esc(Maps.dirUrl(stops))}" target="_blank" rel="noopener">${ICON.map} Day’s route in Google Maps</a></div>${Maps.embedUrl(stops) ? `<iframe class="mapframe" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(Maps.embedUrl(stops))}" title="Route for ${esc(fmtDate(d))}"></iframe>` : ''}<div class="tablewrap"><table class="t"><thead><tr><th>Start</th><th>Destination</th><th>Purpose</th><th class="r">Miles</th><th>Status</th></tr></thead><tbody>
       ${ls.map((l) => `<tr class="${l.why ? 'off' : ''}"><td>${esc(l.fromLabel)}</td><td>${esc(l.toLabel)}</td><td>${esc(l.purpose)}${S(l.ev)}</td>
       <td class="r"><input data-mi="${esc(legKey(l.from, l.to))}" type="number" step="0.1" min="0" value="${l.mi ?? ''}" placeholder="miles" style="width:96px;text-align:right"><div class="tiny muted">${{ estimate: 'estimate', yours: 'saved', google: 'Google Maps' }[l.how] || 'unknown place'}</div></td>
@@ -122,7 +122,7 @@ SWP.mileage = async (el) => {
       return;
     }
     let ok = true;
-    for (const [sh, ls] of Object.entries(bySheet)) { const r = await Graph.excelAppend(DB().settings.mileageWorkbook, sh, ls.map(row).map((x) => cols.map((c) => x[c] ?? ''))); if (r.ok) SW().logged.push(...ls.map((l) => l.key)); else { ok = false; toast('Excel refused: ' + r.error); } }
+    for (const [sh, ls] of Object.entries(bySheet)) { const r = await Graph.excelAppend(DB().settings.mileageUrl, sh, ls.map(row).map((x) => cols.map((c) => x[c] ?? ''))); if (r.ok) SW().logged.push(...ls.map((l) => l.key)); else { ok = false; toast('Excel refused: ' + r.error); } }
     Store.save(); if (ok) toast(`Added ${plural(rows.length, 'row')}`); SWP.mileage(el);
   };
 };
@@ -142,52 +142,22 @@ function dueItems() {
   if (v.washLast && daysUntil(v.washLast) <= -14) out.push([`Due for a wash (last ${fmtDate(v.washLast)})`, false, '']);
   return out;
 }
-const PREDRIVE = ['Fuel above half a tank', 'Tires look right; no warning lights', 'Lights, wipers and washer fluid work', 'Inside clean; nothing personal left in it', 'Water and a phone charger ready', 'Go-bag packed', 'Registration, insurance card and fuel card in the glovebox', 'Parking pass for today’s stops'];
-function mpgRows() { // consecutive fill-ups with an odometer and gallons give miles per gallon
-  const f = SW().service.filter((x) => x.what === 'Fuel' && x.odometer).sort((a, b) => a.odometer - b.odometer);
-  return f.map((x, i) => ({ ...x, mpg: i && x.gallons ? Math.round((x.odometer - f[i - 1].odometer) / x.gallons * 10) / 10 : null }));
-}
 SWP.vehicle = (el) => {
-  const v = VEH(), due = dueItems(), ck = (SW().checks[today()] = SW().checks[today()] || {});
-  const svc = SW().service.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const mpg = mpgRows().filter((x) => x.mpg).slice(-3), avg = mpg.length ? Math.round(mpg.reduce((a, b) => a + b.mpg, 0) / mpg.length * 10) / 10 : null;
-  const kv = [['Vehicle', [v.year, v.color, v.make, v.model].filter(Boolean).join(' ')], ['Plate', v.plate], ['Fleet number (FO#)', v.fo], ['Odometer', v.odometer ? (+v.odometer).toLocaleString() + ' mi' : ''], ['Registration expires', fmtDate(v.regExpires)], ['Insurance', v.insurance], ['Next scheduled service', [v.nextMiles && `${(+v.nextMiles).toLocaleString()} mi`, v.nextDate && fmtDate(v.nextDate)].filter(Boolean).join(' or ')], ['Usually parked', v.parkedAt], ['Keys', v.keys], ['Last wash', fmtDate(v.washLast)], ['Fuel economy', avg ? `${avg} mpg (last ${plural(mpg.length, 'fill-up')})` : '']];
+  const v = VEH(), due = dueItems();
+  const kv = [['Vehicle', [v.year, v.color, v.make, v.model].filter(Boolean).join(' ')], ['Plate', v.plate], ['Fleet number (FO#)', v.fo], ['Odometer', v.odometer ? (+v.odometer).toLocaleString() + ' mi' : ''], ['Registration expires', fmtDate(v.regExpires)], ['Insurance', v.insurance], ['Next scheduled service', [v.nextMiles && `${(+v.nextMiles).toLocaleString()} mi`, v.nextDate && fmtDate(v.nextDate)].filter(Boolean).join(' or ')], ['Usually parked', v.parkedAt], ['Keys', v.keys], ['Last wash', fmtDate(v.washLast)]];
   el.innerHTML = `${due.length ? `<div class="card"><h2>Needs attention</h2>${due.map(([t, late, how]) => `<div class="item"><div class="body"><b>${esc(t)}</b>${how ? `<div class="meta">${esc(how)}</div>` : ''}</div><span class="pill ${late ? 'warn' : 'gold'}">${late ? 'overdue' : 'soon'}</span></div>`).join('')}</div>` : ''}
-    <div class="grid2"><div class="card"><div class="spread"><h2>${esc(v.name || 'AG vehicle')}${S(v)}</h2><span class="row"><button class="btn sm" id="v-odo">Update odometer</button><button class="btn sm" id="v-ed">Edit</button></span></div>
+    <div class="card"><div class="spread"><h2>${esc(v.name || 'AG vehicle')}${S(v)}</h2><span class="row"><button class="btn sm" id="v-odo">Update odometer</button><button class="btn sm" id="v-ed">Edit</button></span></div>
       <div class="kv">${kv.map(([k, x]) => `<div><span>${k}</span><b>${esc(x || '—')}</b></div>`).join('')}</div>
       ${v.notes ? `<p class="small" style="margin-top:12px">${esc(v.notes)}</p>` : ''}
       <p class="tiny muted" style="margin-top:10px">Apis never stores the VIN, the fuel-card number, PINs or codes. <a href="${FLEET_PM}" target="_blank" rel="noopener">Check the next service on fleet.utah.gov</a> with the FO number.</p></div>
-    <div class="card"><div class="spread"><h2>Before you drive today</h2><button class="btn sm" id="v-ckc">Clear</button></div><p class="desc">${esc(fmtLong(today()))}. Ticks reset each day.</p>
-      ${PREDRIVE.map((t, i) => `<label class="check"><input type="checkbox" data-pd="${i}" ${ck[i] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></div>
-    <div class="card"><div class="spread"><h2>Fuel, service and washes</h2><button class="btn sm primary" id="v-svc">Log one</button></div>
-      ${svc.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Date</th><th>What</th><th class="r">Odometer</th><th class="r">Gallons</th><th class="r">MPG</th><th>Where / notes</th><th></th></tr></thead><tbody>${svc.map((x) => { const m = mpgRows().find((y) => y.id === x.id); return `<tr><td>${esc(fmtDate(x.date))}</td><td><b>${esc(x.what)}</b>${S(x)}</td><td class="r">${x.odometer ? (+x.odometer).toLocaleString() : ''}</td><td class="r">${x.gallons || ''}</td><td class="r">${m?.mpg || ''}</td><td class="small">${esc(x.where || '')}${x.cost ? ` · paid $${esc(x.cost)} myself` : ''}</td><td><button class="btn sm danger" data-sdel="${x.id}" aria-label="Remove">×</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="small muted">Nothing logged yet. Logging fill-ups with the odometer and gallons gives you miles per gallon and keeps the odometer current.</p>'}</div>
     ${HOWTO_CONTACTS()}`;
   $('#v-ed', el).onclick = editVehicle;
   $('#v-odo', el).onclick = () => { const md = modal({ title: 'Update odometer', body: `<div class="field"><label for="od">Odometer now</label><input id="od" type="number" value="${esc(v.odometer || '')}" inputmode="numeric"></div>`, foot: '<button class="btn primary" data-save>Save</button>' }); $('[data-save]', md.el).onclick = () => { const o = +$('#od', md.el).value; if (o) { v.odometer = o; Store.save(); } md.close(); render(); }; };
-  $('#v-ckc', el).onclick = () => { SW().checks[today()] = {}; Store.save(); render(); };
-  $$('[data-pd]', el).forEach((c) => c.onchange = () => { ck[c.dataset.pd] = c.checked; for (const d of Object.keys(SW().checks)) if (d < addDays(today(), -14)) delete SW().checks[d]; Store.save(); });
-  $$('[data-sdel]', el).forEach((b) => b.onclick = () => { SW().service = SW().service.filter((x) => x.id !== b.dataset.sdel); Store.save(); render(); });
-  $('#v-svc', el).onclick = () => {
-    const md = modal({ title: 'Log fuel, service or a wash', body: `<div class="grid2"><div class="field"><label for="s-w">What</label><select id="s-w"><option>Fuel</option><option>Wash</option><option>Oil change</option><option>Scheduled service</option><option>Tire work</option><option>Repair</option><option>Other</option></select></div><div class="field"><label for="s-d">Date</label><input id="s-d" type="date" value="${today()}"></div></div>
-      <div class="grid2"><div class="field"><label for="s-o">Odometer</label><input id="s-o" type="number" inputmode="numeric" value="${esc(v.odometer || '')}"></div><div class="field" id="s-gw"><label for="s-g">Gallons</label><input id="s-g" type="number" step="0.1" inputmode="decimal"></div></div>
-      <div class="field"><label for="s-n">Where / notes</label><input id="s-n" placeholder="State fuel site; shop the VSC sent you to; what was done"></div>
-      <div class="field"><label for="s-c">Paid with your own card? Amount</label><input id="s-c" inputmode="decimal" placeholder="Leave blank if the State card paid"><div class="hint">If you paid yourself, keep the receipt and file the fuel reimbursement on fleet.utah.gov.</div></div>`, foot: '<button class="btn primary" data-save>Save</button>' });
-    const gw = () => { $('#s-gw', md.el).style.visibility = $('#s-w', md.el).value === 'Fuel' ? 'visible' : 'hidden'; }; $('#s-w', md.el).onchange = gw; gw();
-    $('[data-save]', md.el).onclick = () => {
-      const what = $('#s-w', md.el).value, d = $('#s-d', md.el).value, o = +$('#s-o', md.el).value || 0, g = +$('#s-g', md.el).value || 0;
-      if (what === 'Fuel' && o && v.odometer && o < v.odometer - 1000) return toast('That odometer reading looks lower than the last one. Check it.');
-      SW().service.push({ id: 'sv-' + uid(), date: d, what, odometer: o, gallons: what === 'Fuel' && g ? g : '', where: $('#s-n', md.el).value.trim(), cost: $('#s-c', md.el).value.trim() });
-      if (o > (+v.odometer || 0)) v.odometer = o;
-      if (what === 'Wash') v.washLast = d;
-      if (what === 'Oil change' || what === 'Scheduled service') { v.nextMiles = ''; v.nextDate = ''; toast('Look up the next scheduled service on fleet.utah.gov and add it under Edit.'); }
-      Store.save(); md.close(); render();
-    };
-  };
 };
 function editVehicle() {
   const v = VEH();
   const F = [['name', 'Name'], ['year', 'Year'], ['make', 'Make'], ['model', 'Model'], ['color', 'Color'], ['plate', 'Plate'], ['fo', 'Fleet number (FO#)'], ['regExpires', 'Registration expires', 'date'], ['insurance', 'Insurance'], ['odometer', 'Odometer', 'number'], ['nextMiles', 'Next scheduled service (miles)', 'number'], ['nextDate', 'Next scheduled service (date)', 'date'], ['parkedAt', 'Usually parked'], ['keys', 'Keys: who has a set'], ['washLast', 'Last wash', 'date']];
-  const md = modal({ title: 'Edit the vehicle', wide: true, body: `<div class="grid3">${F.map(([k, l, t]) => `<div class="field"><label for="ve-${k}">${l}</label><input id="ve-${k}" type="${t || 'text'}" value="${esc(v[k] ?? '')}"></div>`).join('')}</div><div class="field"><label for="ve-notes">Notes (where the go-bag lives, which parking pass, quirks)</label><textarea id="ve-notes">${esc(v.notes || '')}</textarea><div class="hint">No VIN, card numbers, PINs or codes: this is saved in the browser without encryption.</div></div>`, foot: `<button class="btn primary" data-save>Save</button>` });
+  const md = modal({ title: 'Edit the vehicle', wide: true, body: `<div class="grid3">${F.map(([k, l, t]) => `<div class="field"><label for="ve-${k}">${l}</label><input id="ve-${k}" type="${t || 'text'}" value="${esc(v[k] ?? '')}"></div>`).join('')}</div><div class="field"><label for="ve-notes">Notes (where the go-bag lives, quirks)</label><textarea id="ve-notes">${esc(v.notes || '')}</textarea><div class="hint">No VIN, card numbers, PINs or codes: this is saved in the browser without encryption.</div></div>`, foot: `<button class="btn primary" data-save>Save</button>` });
   $('[data-save]', md.el).onclick = () => { for (const [k, , t] of F) { const x = $('#ve-' + k, md.el).value.trim(); v[k] = t === 'number' ? (x === '' ? '' : +x) : x; } v.notes = $('#ve-notes', md.el).value; Store.save(); md.close(); render(); };
 }
 
@@ -210,7 +180,7 @@ const HOWTO = [
     <li><b>Keep it above half a tank,</b> and fill up the day before any long drive.</li>
     <li><b>Paid with your own card?</b> Keep the receipt and use Fuel Reimbursement on fleet.utah.gov.</li>
     <li><b>Lost or damaged card:</b> tell Fleet Operations right away.</li>
-    <li>Log the fill-up here (The vehicle → Log one) with the odometer and gallons.</li></ol>`],
+    <li>Afterward, press Update odometer on The vehicle.</li></ol>`],
   ['emergency', 'In an emergency', `<ol>
     <li><b>Safety first.</b> If anyone is hurt, the car is in a dangerous spot, or someone threatens the AG, call <b>911</b>. Get the AG somewhere safe.</li>
     <li><b>Breakdown, flat tire, won’t start, warning light:</b> call State Fleet’s <b>Vehicle Service Center</b> at <b>${FLEET.vsc}</b>. It answers 24 hours and arranges towing and repairs.</li>
@@ -218,17 +188,17 @@ const HOWTO = [
     <li><b>Report it within 24 hours.</b> State rule (Utah Admin. Code R27-7-2) requires the driver or the office to notify State Fleet, the Division of Risk Management (<b>${FLEET.risk}</b>) and office management within 24 hours. The office files the report through Risk Management’s intake portal. Tell the chief of staff the same day.</li>
     <li><b>A ticket in a State vehicle</b> must be reported to your supervisor right away (same rule).</li>
     <li><b>Keep the AG moving.</b> Call the next host to say you’re delayed, and arrange another ride so the AG isn’t stuck waiting with you.</li>
-    <li>Write down what happened, when and where while it’s fresh, and log any repair here.</li></ol>`],
+    <li>Write down what happened, when and where while it’s fresh.</li></ol>`],
   ['oil', 'Oil changes and maintenance', `<ol>
     <li><b>Maintenance goes through the VSC.</b> State Fleet uses contracted vendors; call <b>${FLEET.vsc}</b> to set up an oil change, tire work or a repair, and they’ll name the shop (or an approved alternative if none is nearby).</li>
     <li><b>Know when service is due:</b> enter the vehicle’s FO number on fleet.utah.gov (Motor Pool → Maintenance &amp; Repair), then record the next service miles and date here. Swarm warns you 500 miles or two weeks ahead.</li>
     <li><b>Book it for a day with no driving</b> on the AG’s calendar.</li>
-    <li><b>After service,</b> log it here with the odometer, and record the next due date.</li>
+    <li><b>After service,</b> update the odometer here, and record the next due date under Edit.</li>
     <li><b>Registration:</b> Swarm warns you 45 days before it expires. Keep the current registration and insurance cards in the glovebox.</li></ol>`],
   ['care', 'Keeping it ready', `<ul>
-    <li><b>Wash</b> every two weeks, more often in winter (road salt). Log it so Swarm can remind you.</li>
+    <li><b>Wash</b> every two weeks, more often in winter (road salt). Put the date under Edit so Swarm can remind you.</li>
     <li><b>Inside:</b> clean, water and a phone charger ready, nothing personal left in it.</li>
-    <li><b>Check</b> tire pressure, washer fluid and the lights once a week (the daily checklist on The vehicle covers the basics).</li>
+    <li><b>Check</b> tire pressure, washer fluid and the lights once a week.</li>
     <li><b>Winter:</b> ice scraper, a blanket and a phone battery in the back.</li>
     <li><b>Never leave</b> documents, laptops or the go-bag visible in the parked car.</li></ul>`],
   ['parking', 'Keys and parking', `<ul>
@@ -281,10 +251,10 @@ SWP.places = (el) => {
 DEMOS.swarm = {
   title: 'Swarm',
   steps: () => [
-    ['Once a week, Swarm reads the AG’s calendar', 'Apis + Outlook calendar', `<p>Open Swarm each Monday: it shows last week's driving from the <b>${esc(DB().settings.agCalendar)}</b> calendar, keeping events with a real-world location (Teams and phone calls are skipped).</p><div class="card tight"><b>Weber State University: law day panel</b> · Ogden<br><b>Layton police department visit</b> · Layton</div>`],
+    ['Once a week, Swarm reads the AG’s calendar', 'Apis + Outlook calendar', `<p>Open Swarm each Monday: it shows last week's driving from the <b>${esc(AG_NAME)}</b> calendar, keeping events with a real-world location (Teams and phone calls are skipped).</p><div class="card tight"><b>Weber State University: law day panel</b> · Ogden<br><b>Layton police department visit</b> · Layton</div>`],
     ['It applies your rules', 'Apis', `<p>Each day starts at the House, goes event to event, and comes back. House ↔ Capitol and House ↔ airport are never counted.</p><div class="tablewrap"><table class="t"><thead><tr><th>Start</th><th>Destination</th><th class="r">Miles</th></tr></thead><tbody><tr><td>House</td><td>Weber State University, Ogden</td><td class="r">45.1</td></tr><tr><td>Weber State University, Ogden</td><td>Layton</td><td class="r">10.2</td></tr><tr><td>Layton</td><td>House</td><td class="r">37.0</td></tr><tr class="off"><td>House</td><td>Utah State Capitol</td><td class="r">—</td></tr></tbody></table></div>`],
     ['Real miles from Google Maps', 'Apis + Google Maps', `<p>Each day has a button that opens the route in Google Maps. Once the office adds a Google Maps key in Cloudflare, Swarm fills in real driving miles itself.</p>`],
-    ['One click into the shared workbook', 'Apis + Excel', `<p>Swarm adds the week's rows to the right month's sheet in <b>${esc(DB().settings.mileageWorkbook)}</b> and marks them so nothing is entered twice. Until Excel is connected, <b>Copy rows for Excel</b> gives you rows ready to paste.</p>`],
-    ['One vehicle, fully documented', 'You', `<p><b>The vehicle</b> tracks registration, the next scheduled service, the odometer, washes and miles per gallon, with a checklist to run before you drive each day. <b>How to</b> covers fueling with the State card, who to call after a breakdown or crash (and the 24-hour reporting rule), and how maintenance is set up.</p>`],
+    ['One click into the shared workbook', 'Apis + Excel', `<p>Swarm adds the week's rows to the right month's sheet of the shared workbook on SharePoint, <b>${esc(DB().settings.mileageWorkbook)}</b>, and marks them so nothing is entered twice. <b>Open in Excel</b> opens it. Until Excel is connected, <b>Copy rows for Excel</b> gives you rows ready to paste.</p>`],
+    ['One vehicle, fully documented', 'You', `<p><b>The vehicle</b> tracks registration, the next scheduled service, the odometer and washes. <b>How to</b> covers fueling with the State card, who to call after a breakdown or crash (and the 24-hour reporting rule), and how maintenance is set up.</p>`],
   ],
 };
